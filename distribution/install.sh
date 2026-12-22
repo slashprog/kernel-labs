@@ -9,7 +9,11 @@ check_manifest() {
   local list=$1
   shift
   diff -u <(printf '%s\n' "$@" | LC_ALL=C sort) <(awk '{print $2}' "$list" | LC_ALL=C sort)
-  shasum -a 256 -c "$list"
+  if command -v shasum >/dev/null; then
+    shasum -a 256 -c "$list"
+  else
+    sha256sum -c "$list"
+  fi
 }
 check_manifest SHA256SUMS "${payload[@]}" install.sh ubuntu.img
 if [[ ${1:-} == --verify ]]; then exit 0; fi
