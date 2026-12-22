@@ -1,13 +1,23 @@
 # KernelLab
 
-Build a Rust-enabled Linux 7.4 kernel on Apple Silicon and test a Rust
-module in a disposable ARM64 guest. One command creates the development
-VM, installs the toolchain, builds the kernel and runs the test.
+Build Rust modules against Linux 7.4 in a persistent Ubuntu 26.04
+workspace. Boot a matching disposable QEMU guest to test them.
+**Run module commands only in QEMU.** The workspace kernel and host
+kernel must stay free of experimental modules.
 
-**Run commands on macOS unless a section explicitly says Ubuntu.**
-The persistent Lima VM, `kernellab74`, holds your source and build files.
-QEMU runs inside it and powers down after each test. Only QEMU loads the
-experimental module. Never run the embedded module commands in Ubuntu.
+| Host | Workspace | Guest | Start here |
+| --- | --- | --- | --- |
+| Linux x86_64 | Rootless Podman | x86_64 PC | [Linux setup](LINUX.md) |
+| Windows x86_64 | WSL2 | x86_64 PC | [Windows setup and first test](WINDOWS.md) |
+| macOS Apple Silicon | Lima VZ | ARM64 virt | [Offline](#install-the-prebuilt-course-offline) or [source](#first-run-from-source) |
+| Linux ARM64 | Rootless Podman | ARM64 virt | [Raspberry Pi 5 validation pending](LINUX.md#arm64) |
+| Windows ARM64 | WSL2 | ARM64 virt | [Experimental, untested](WINDOWS.md) |
+
+Intel Macs are outside the supported targets. The offline release below
+is for Apple Silicon only. Linux and Windows currently build from source.
+The detailed Mac examples use Lima. On Linux, use the same `./lab.sh`
+profile and module commands. On Windows, use `.\lab.ps1` after setup.
+See the platform guides for workspace management.
 
 ## Install the prebuilt course offline
 
@@ -121,8 +131,8 @@ run exits with status zero and leaves the development VM running.
 
 ## Day 0 readiness
 
-Close interactive guests and run this from the project directory on an
-Apple Silicon Mac with Lima installed. Allow several minutes for kernel
+Close interactive guests and run this in the prepared checkout on Linux
+or macOS. On Windows, run `.\lab.ps1 day0`. Allow several minutes for kernel
 builds, local documentation and a mandatory 60-second measurement.
 
 ```bash
@@ -143,7 +153,7 @@ physical hardware, host module insertion or guest networking is needed.
 
 **Success** means exit status zero and `"status": "pass"`. The launcher
 prints the paths to a timestamped JSON report and matching log under
-`reports/` on the Mac. Share the JSON with the instructor. Check the log
+`reports/` in the checkout. Share the JSON with the instructor. Check the log
 for local paths before sharing it. On failure, start at
 `first_failed_step`, fix the issue and rerun the same command. Earlier
 reports are preserved. The short smoke test and `./lab.sh all` skip these
@@ -151,8 +161,8 @@ readiness measurements.
 
 ### Read the local API docs and open the kernel project
 
-Open the persistent Linux workspace with
-`limactl shell --workdir=/ kernellab74`. In **Ubuntu**, substitute
+Open the persistent Linux workspace using your platform guide. On the
+Mac source installation use `limactl shell --workdir=/ kernellab74`. In **Ubuntu**, substitute
 `standard` for `debug` as appropriate.
 
 ```bash
@@ -203,7 +213,7 @@ Back up this checkout before deleting Lima.
 
 ## Choose a profile
 
-| macOS command | Use it for |
+| Linux or macOS command | Use it for |
 | --- | --- |
 | `./lab.sh minimal` | Quick module exercises. Same as `./lab.sh`. |
 | `./lab.sh standard` | Adds ext4, networking, VirtIO drivers, debugfs, tracefs and embedded kernel configuration. |
@@ -522,8 +532,7 @@ file. Reloading with no active guest returned an error.
 The Mac-hosted hello_lab example compiled, loaded and unloaded on all three
 profiles. An intentional Rust compile error stopped the launch before boot.
 All three profiles passed automated and interactive tests on Apple Silicon with Ubuntu 26.04.1 ARM64.
-The current launcher targets this platform. Intel Macs, Windows and native
-Linux remain untested. The smoke test covers module loading and unloading.
+See the platform guides for validation status. The smoke test covers module loading and unloading.
 It does not exercise block or network I/O.
 
 - [Architecture and isolation](ARCHITECTURE.md)

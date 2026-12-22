@@ -72,7 +72,7 @@ else
     COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh \
       reload.py guest-reload.sh day0/*.{py,sh,c,rs,vim} day0/Kbuild \
       examples/hello_lab/{Kbuild,hello_lab.rs} |
-      remote bash -ec 'mkdir -p "$HOME/KernelLab/scripts"; tar -xf - -C "$HOME/KernelLab/scripts"'
+      input_mode=archive remote bash -ec 'mkdir -p "$HOME/KernelLab/scripts"; tar -xf - -C "$HOME/KernelLab/scripts"'
     step=readiness-runner
     remote bash -ec '
       if [[ -f "$HOME/KernelLab/.prebuilt" ]]; then
@@ -84,7 +84,7 @@ else
     exit
   fi
   COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh reload.py guest-reload.sh |
-    remote bash -ec '
+    input_mode=archive remote bash -ec '
       mkdir -p "$HOME/KernelLab/scripts"
       cd "$HOME/KernelLab/scripts"
       tar -xf -
@@ -116,7 +116,7 @@ if [[ $mode != test ]]; then
     COPYFILE_DISABLE=1 tar -C "$project" --exclude=.git --exclude=target \
       --exclude=.DS_Store --exclude='*.ko' --exclude='*.o' --exclude='*.cmd' \
       --exclude=Module.symvers --exclude=modules.order -cf - . |
-      remote bash -ec '
+      input_mode=archive remote bash -ec '
         mkdir "$1/src" "$1/out"
         tar -xf - -C "$1/src"
       ' lab "$stage"
@@ -138,7 +138,7 @@ if [[ $mode != test ]]; then
     ' lab "$profile" "$stage" "$selected"
     exit
   fi
-  remote bash -ec '
+  input_mode=console remote bash -ec '
     exec bash "$HOME/KernelLab/scripts/smoke.sh" "$1" shell "${2:-}"
   ' lab "$profile" "$stage"
 fi

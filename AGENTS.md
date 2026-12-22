@@ -12,7 +12,7 @@ training environment for corporate engineering teams.
 
 ## Target platforms
 
-- macOS Apple Silicon and Intel
+- macOS Apple Silicon
 - Windows x86_64
 - Windows Snapdragon ARM64
 - Linux x86_64 and ARM64
@@ -22,6 +22,7 @@ training environment for corporate engineering teams.
 - Ubuntu 26.04 LTS development environment
 - Lima on macOS
 - WSL2 on Windows
+- Rootless Podman on Linux
 - QEMU disposable experimental guests
 - Linux 7.4 with Rust support
 - Standard and debug kernel configurations

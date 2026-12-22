@@ -1,8 +1,9 @@
 # Day 0 instructor guide
 
 Before the first session, have participants run `./lab.sh day0` from an
-Apple Silicon checkout and return the generated JSON. The full run needs
-network access and a working Lima installation. Reserve time for two local
+Linux or Apple Silicon checkout and return the generated JSON. The full run needs
+network access for source builds and a working platform workspace.
+On Windows use `.\lab.ps1 day0` after setup. Reserve time for two local
 kernel builds and two rustdoc builds. Stop interactive guests before running
 readiness checks. No classroom module belongs in the persistent VM kernel.
 
@@ -11,7 +12,7 @@ readiness checks. No classroom module belongs in the persistent VM kernel.
 1. Check `status` before comparing timings. For `fail`, look up
    `first_failed_step` and the corresponding line in the matching log.
    The run stops at the first failure. A partial report is not a pass.
-2. Confirm `architecture` is aarch64 and the two entries under each of
+2. Confirm `architecture` matches the guest (x86_64 or aarch64) and the two entries under each of
    `profiles.standard` and `profiles.debug` show the matching 7.4.0 release.
    Each entry represents an independent boot. Check `acceleration`
    separately on each machine. TCG is supported.
@@ -39,7 +40,7 @@ readiness checks. No classroom module belongs in the persistent VM kernel.
 
 ## Boot Linux 7.4 and test a Rust module
 
-From KernelLab on Apple Silicon with Lima installed, run `./lab.sh`.
+From a prepared KernelLab checkout on Linux or Apple Silicon, run `./lab.sh`.
 The default is minimal. Choose a profile or run the complete sequence.
 
 ```sh

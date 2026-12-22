@@ -1,4 +1,6 @@
-# KernelLab on Apple Silicon
+# KernelLab architecture
+
+## Apple Silicon
 
 The Mac runs Lima with Apple's Virtualization.framework. The dedicated
 `kernellab74` VM has eight CPUs, 12 GiB RAM, an 80 GiB virtual disk and
@@ -32,11 +34,28 @@ had 181 GiB free. ~/.lima pointed to /Volumes/Vashistha/VM/lima with
 and host QEMU 11.1.4. Both ARM64 and x86_64 system emulators were present.
 The lab uses Ubuntu's QEMU. The pre-existing bpftrace-lab was stopped.
 
-Intel Macs, Windows and native Linux remain untested.
+## Linux and Windows
+
+workspace.sh selects the execution environment. Linux uses a rootless
+Podman container from a digest-pinned multi-architecture Ubuntu image.
+The named volume stores /root/KernelLab. The container shares the host
+kernel and gets no module-loading capability. Windows imports a pinned
+Ubuntu Base tarball into a dedicated WSL2 distribution. Setup installs
+packages as root. The student account owns the build tree. No module
+is inserted in the shared WSL kernel.
+
+| Ubuntu architecture | Kbuild output | QEMU | Serial | Live updates |
+| --- | --- | --- | --- | --- |
+| x86_64 | arch/x86/boot/bzImage | pc | ttyS0 | virtio-serial-pci |
+| aarch64 | arch/arm64/boot/Image | virt | ttyAMA0 | virtio-serial-device |
+
+KVM is probed inside the workspace. TCG selects max on x86 and Cortex-A72
+on ARM. Windows and Linux ARM64 hardware validation is pending. Intel
+Mac support has been retired.
 
 ## Linux 7.4 profiles
 
-All three start with ARM64 allnoconfig and share the Rust, module,
+All three start with native allnoconfig and share the Rust, module,
 serial console and initramfs settings in build.sh.
 
 | Profile | Intended use | Additional features |

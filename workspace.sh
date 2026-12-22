@@ -10,22 +10,37 @@ case "$(uname -s)/$(uname -m)" in
       [[ -s .offline-revision ]] || { echo "Finish the offline installation first" >&2; exit 1; }
     fi
     ;;
-  Linux/x86_64|Linux/aarch64) backend=podman ;;
+  Linux/x86_64|Linux/aarch64)
+    backend=podman
+    if [[ ${KERNELLAB_WSL:-0} == 1 ]]; then
+      [[ ${WSL_DISTRO_NAME:-} == KernelLab74 && $(id -un) == student &&
+         $(cat /etc/kernellab-workspace 2>/dev/null) == KernelLab74 ]] ||
+        { echo "Run lab.ps1 setup in PowerShell first" >&2; exit 1; }
+      backend=wsl
+    fi
+    ;;
   *) echo "Supported hosts: Apple Silicon or Linux x86_64/ARM64" >&2; exit 1 ;;
 esac
 
 remote() {
   case $backend in
+    wsl) "$@" ;;
     lima) limactl shell --workdir=/ "$vm" "$@" ;;
     podman)
-      local flags=-i
-      if [[ -t 0 && -t 1 ]]; then flags=-it; fi
-      podman exec "$flags" --env "KERNELLAB_ACCEL=${KERNELLAB_ACCEL:-auto}" "$vm" "$@"
+      local flags=()
+      if [[ ${input_mode:-} == archive ]]; then
+        flags=(-i)
+      elif [[ ${input_mode:-} == console ]]; then
+        flags=(-i)
+        if [[ -t 0 && -t 1 ]]; then flags=(-it); fi
+      fi
+      podman exec "${flags[@]}" --env "KERNELLAB_ACCEL=${KERNELLAB_ACCEL:-auto}" "$vm" "$@"
       ;;
   esac
 }
 
 workspace_start() {
+  if [[ $backend == wsl ]]; then return 0; fi
   if [[ $backend == podman ]]; then
     command -v podman >/dev/null || { echo "Install rootless Podman first" >&2; exit 1; }
     [[ $(podman info --format '{{.Host.Security.Rootless}}') == true ]] ||
