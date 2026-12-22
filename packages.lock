@@ -22,3 +22,7 @@ rust-src=1.93.1ubuntu1
 rustc=1.93.1ubuntu1
 rustfmt=1.93.1ubuntu1
 xz-utils=5.8.3-1ubuntu0.1
+vim=2:9.1.2141-1ubuntu4.12
+w3m=0.5.3+git20230121-2.3
+git=1:2.53.0-1ubuntu1.2
+rust-1.97-analyzer=1.97.1+dfsg~26.04-0ubuntu1~26.04.1

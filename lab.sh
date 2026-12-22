@@ -1,13 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 usage() {
-  echo "Usage: ./lab.sh [minimal|standard|debug|all] or ./lab.sh shell [minimal|standard|debug] [project-directory] or ./lab.sh reload PROFILE PROJECT [file.ko]" >&2
+  echo "Usage: ./lab.sh day0 or ./lab.sh [minimal|standard|debug|all] or ./lab.sh shell [minimal|standard|debug] [project-directory] or ./lab.sh reload PROFILE PROJECT [file.ko]" >&2
   exit 2
 }
 mode=test
 selected=
 if [[ ${1:-} == shell || ${1:-} == reload ]]; then
   mode=$1
+  shift
+fi
+if [[ $mode == test && ${1:-} == day0 ]]; then
+  [[ $# == 1 ]] || usage
+  mode=day0
   shift
 fi
 if [[ $mode == reload ]]; then
@@ -32,6 +37,26 @@ case "$profile" in
   all) [[ $mode == test ]] || usage ;;
   *) usage ;;
 esac
+if [[ $mode == day0 ]]; then
+  mkdir -p reports
+  report=$(mktemp "$PWD/reports/day0-$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")
+  mv "$report" "$report.json"
+  echo "Day 0 report: $report.json"
+  echo "Build and serial log: $report.log"
+  step=host-preflight
+  finish_report() {
+    if [[ ! -s $report.json ]]; then
+      printf '{"status":"fail","architecture":"%s","first_failed_step":"%s"}\n' \
+        "$(uname -m)" "$step" > "$report.json"
+    fi
+    cat "$report.json"
+  }
+  trap finish_report EXIT
+  exec 2> >(tee "$report.log" >&2)
+  [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "Day 0 needs Apple Silicon" >&2; exit 1; }
+  command -v limactl >/dev/null || { echo "Install Lima first" >&2; exit 1; }
+  step=lima-start
+fi
 vm=kernellab74
 instance="${LIMA_HOME:-$HOME/.lima}/$vm"
 remote() { limactl shell --workdir=/ "$vm" "$@"; }
@@ -48,6 +73,16 @@ else
   cmp "$vm.yaml" "$instance/lima.yaml" || exit 1
   if [[ $(limactl list "$vm" --format '{{.Status}}') != Running ]]; then
     limactl start --tty=false "$vm"
+  fi
+  if [[ $mode == day0 ]]; then
+    step=script-transfer
+    COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh \
+      reload.py guest-reload.sh day0/*.{py,sh,c,rs,vim} day0/Kbuild \
+      examples/hello_lab/{Kbuild,hello_lab.rs} |
+      remote bash -ec 'mkdir -p "$HOME/KernelLab/scripts"; tar -xf - -C "$HOME/KernelLab/scripts"'
+    step=readiness-runner
+    remote bash -ec 'exec python3 "$HOME/KernelLab/scripts/day0/check.py"' > "$report.json"
+    exit
   fi
   COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh reload.py guest-reload.sh |
     limactl shell --workdir=/ "$vm" bash -ec '

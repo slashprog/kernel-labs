@@ -11,6 +11,12 @@ experimental module. Never run the embedded module commands in Ubuntu.
 
 ## First run
 
+For a course checkout, run `gh repo clone slashprog/kernel-labs ~/Projects/KernelLab`
+once with an authorized GitHub account. Skip this if you already have a checkout.
+Allow at least 40 GB of free space for a staged lab and more for debug builds.
+We recommend 16 GB of laptop RAM. Confirm your
+organization allows virtualization and Ubuntu package downloads.
+
 The tested setup uses Apple Silicon, Homebrew and Lima 2.3.0. The
 [VM configuration](kernellab74.yaml) allocates 8 CPUs, 12 GiB RAM and
 an 80 GiB virtual disk. Check free space on the volume holding Lima's
@@ -26,7 +32,8 @@ df -h .
 
 Reserve the name `kernellab74` for this project. If it already belongs to
 another VM, stop here. For a new lab or an existing KernelLab installation,
-run the default minimal profile.
+run [Day 0](#day-0-readiness) before class. For a shorter smoke test
+you can instead run the default minimal profile.
 
 ```bash
 ./lab.sh
@@ -53,12 +60,94 @@ The second insertion deliberately fails. The test also checks the booted
 release, confirms the module is live and verifies removal. A successful
 run exits with status zero and leaves the development VM running.
 
+## Day 0 readiness
+
+Close interactive guests and run this from the project directory on an
+Apple Silicon Mac with Lima installed. Allow several minutes for kernel
+builds, local documentation and a mandatory 60-second measurement.
+
+```bash
+./lab.sh day0
+```
+
+The launcher provisions Ubuntu, builds **standard and debug**, checks
+Rust availability and external module metadata, generates the editor
+project and opens the local kernel docs. Each profile boots twice in
+separate QEMU processes. Each boot verifies the release, two CPUs,
+devtmpfs, procfs, sysfs, debugfs and tracefs. It builds the external
+`hello_lab` sample once per profile and tests insertion, kernel messages
+and removal on both boots.
+
+The second debug boot also exercises `/dev/rust_telemetry` for 60 seconds.
+An injector and collector check ordered records in a bounded FIFO. No
+physical hardware, host module insertion or guest networking is needed.
+
+**Success** means exit status zero and `"status": "pass"`. The launcher
+prints the paths to a timestamped JSON report and matching log under
+`reports/` on the Mac. Share the JSON with the instructor. Check the log
+for local paths before sharing it. On failure, start at
+`first_failed_step`, fix the issue and rerun the same command. Earlier
+reports are preserved. The short smoke test and `./lab.sh all` skip these
+readiness measurements.
+
+### Read the local API docs and open the kernel project
+
+Open the persistent Linux workspace with
+`limactl shell --workdir=/ kernellab74`. In **Ubuntu**, substitute
+`standard` for `debug` as appropriate.
+
+```bash
+cd ~/KernelLab/build/debug
+w3m Documentation/output/rust/rustdoc/kernel/index.html
+vim -R rust-project.json
+```
+
+Press `q` to leave w3m and type `:q` in Vim. The automated check opens
+the same files in w3m and headless Vim and verifies that the core,
+kernel and sample source paths resolve. Open the Linux workspace remotely
+if using a desktop editor. The generated project uses absolute Linux paths.
+Day 0 also loads both crate graphs in Ubuntu's packaged rust-analyzer
+at `/usr/lib/rust-1.97/bin/rust-analyzer`. For a remote editor, use that
+server path and select the profile's rust-project.json as the linked
+project. The automated check covers project loading with procedural
+macros and inference disabled. Kernel builds use rustc 1.93.1. A warning
+about unavailable perf counters during analyzer statistics is harmless
+if the database loads and the check exits successfully.
+
+Keep edits outside `~/KernelLab/scripts` and the generated build directories.
+See [the instructor guide](COURSE.md) for timings and failure recovery.
+
+### Keep a Git checkout inside Ubuntu
+
+For a persistent terminal-based workflow, you can seed a Linux checkout
+from the current committed Mac branch without copying GitHub credentials.
+Run this once **on the Mac** after Day 0, with the VM running. The command
+refuses to clone into an existing course directory.
+
+```bash
+git bundle create - HEAD | limactl shell --workdir=/ kernellab74 bash -ec '
+  cd ~/KernelLab
+  test ! -e course
+  bundle=$(mktemp)
+  cat > "$bundle"
+  git clone "$bundle" course
+  git -C course remote remove origin
+  git -C course switch -c participant
+  unlink "$bundle"
+'
+```
+
+In **Ubuntu**, open `~/KernelLab/course/examples/hello_lab/hello_lab.rs`
+with Vim. Use the [Ubuntu build workflow](#alternative-workflow-for-projects-stored-in-ubuntu)
+to compile it. Local commits and shell history survive QEMU restarts.
+Back up this checkout before deleting Lima.
+
 ## Choose a profile
 
 | macOS command | Use it for |
 | --- | --- |
 | `./lab.sh minimal` | Quick module exercises. Same as `./lab.sh`. |
-| `./lab.sh standard` | Adds ext4, networking, VirtIO drivers, debugfs and embedded kernel configuration. |
+| `./lab.sh standard` | Adds ext4, networking, VirtIO drivers, debugfs, tracefs and embedded kernel configuration. |
 | `./lab.sh debug` | Adds lockdep, atomic sleep checks, list validation and function tracing to standard. |
 | `./lab.sh all` | Runs standard, debug and minimal in sequence. Stops at the first failure. |
 
@@ -312,7 +401,7 @@ tail -n 30 build/standard/serial.log
 | [lab.sh](lab.sh) | Runs on the Mac. Checks the VM configuration, starts Lima and copies the runtime scripts below plus [packages.lock](packages.lock) into Ubuntu. |
 | [provision.sh](provision.sh) | Installs pinned packages, records installed versions in `packages.tsv`, verifies the archive checksum and extracts missing sources. Run `bash scripts/provision.sh` in Ubuntu to repeat this stage. |
 | [build.sh](build.sh) | Checks Rust availability, regenerates the selected profile's `.config`, validates required settings and compiles the Image and modules. |
-| [smoke.sh](smoke.sh) | Recreates the initramfs, boots QEMU with a 120-second timeout and replaces the selected profile's serial log. |
+| [smoke.sh](smoke.sh) | Recreates the initramfs, runs a 120-second smoke test, a 240-second Day 0 boot or an interactive shell without a timeout. |
 
 [reload.py](reload.py) runs in Lima using Python's standard library.
 [guest-reload.sh](guest-reload.sh) runs only in the interactive initramfs.

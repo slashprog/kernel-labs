@@ -3,7 +3,7 @@ set -euo pipefail
 profile=${1:-minimal}
 case "$profile" in minimal|standard|debug) ;; *) exit 2 ;; esac
 mode=${2:-test}
-case "$mode" in test|shell) ;; *) exit 2 ;; esac
+case "$mode" in test|shell|day0) ;; *) exit 2 ;; esac
 cd "$HOME/KernelLab/build/$profile"
 work=$(mktemp -d)
 root=$work/root
@@ -27,6 +27,13 @@ if [[ $mode == shell ]]; then
   fi
   touch "$root/interactive"
 fi
+if [[ $mode == day0 ]]; then
+  cp "$HOME/KernelLab/scripts/day0/guest.sh" "$root/day0"
+  cp "$3/hello_lab.ko" "$root/"
+  if [[ $4 == stress ]]; then
+    cp "$3/rust_telemetry.ko" "$3/stress" "$root/"
+  fi
+fi
 cp "$(command -v busybox)" "$root/bin/"
 cp samples/rust/rust_minimal.ko "$root/"
 echo "7.4.0-$profile" > "$root/release"
@@ -41,6 +48,15 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 uname -a
 [ "$(uname -r)" = "$(cat /release)" ]
+if [ -f /day0 ] || [ -f /interactive ]; then
+  if grep -qw debugfs /proc/filesystems; then mount -t debugfs debugfs /sys/kernel/debug; fi
+  if grep -qw tracefs /proc/filesystems; then mount -t tracefs tracefs /sys/kernel/tracing; fi
+fi
+if [ -f /day0 ]; then
+  sh /day0
+  poweroff -f
+  exit 1
+fi
 if [ -f /interactive ]; then
   sh /guest-reload.sh &
   cd /modules
@@ -63,9 +79,17 @@ poweroff -f
 INIT
 chmod +x "$root/init"
 archive=initramfs.cpio
-if [[ $mode == shell ]]; then archive="$work/shell.cpio"; fi
+if [[ $mode != test ]]; then archive="$work/session.cpio"; fi
 (cd "$root" && find . | cpio -o -H newc --owner=0:0) > "$archive"
-qemu=(qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a72 -m 1024M
+accel=tcg
+cpu=cortex-a72
+if [[ -c /dev/kvm ]] && timeout 8 qemu-system-aarch64 -machine virt,accel=kvm \
+    -cpu host -smp 2 -S -nodefaults -display none -monitor stdio <<<quit >/dev/null 2>&1; then
+  accel=kvm
+  cpu=host
+fi
+echo "KernelLab accelerator: $accel"
+qemu=(qemu-system-aarch64 -machine "virt,accel=$accel" -cpu "$cpu" -smp 2 -m 1024M
   -nodefaults -display none -serial stdio -nic none -no-reboot
   -kernel arch/arm64/boot/Image -initrd "$archive"
   -append 'console=ttyAMA0 earlycon=pl011,0x9000000 panic=1 rdinit=/init')
@@ -74,6 +98,10 @@ if [[ $mode == shell ]]; then
     -chardev socket,id=lab,path=.live/port,server=on,wait=off \
     -device virtserialport,chardev=lab,name=kernellab.reload
   exit
+fi
+if [[ $mode == day0 ]]; then
+  echo "DAY0 LAUNCH"
+  exec timeout 240 "${qemu[@]}" </dev/null
 fi
 timeout 120 "${qemu[@]}" </dev/null | tee serial.log
 grep -Fq "Rust minimal sample (init)" serial.log

@@ -1,4 +1,43 @@
-# Boot Linux 7.4 and test a Rust module
+# Day 0 instructor guide
+
+Before the first session, have participants run `./lab.sh day0` from an
+Apple Silicon checkout and return the generated JSON. The full run needs
+network access and a working Lima installation. Reserve time for two local
+kernel builds and two rustdoc builds. Stop interactive guests before running
+readiness checks. No classroom module belongs in the persistent VM kernel.
+
+## Interpret the report
+
+1. Check `status` before comparing timings. For `fail`, look up
+   `first_failed_step` and the corresponding line in the matching log.
+   The run stops at the first failure. A partial report is not a pass.
+2. Confirm `architecture` is aarch64 and the two entries under each of
+   `profiles.standard` and `profiles.debug` show the matching 7.4.0 release.
+   Each entry represents an independent boot. Check `acceleration`
+   separately on each machine. TCG is supported.
+3. For Day 1 pacing, allow for the slowest debug `cold_boot_seconds`.
+   The timer starts immediately before QEMU launch and stops after the
+   guest validates its release, online CPU count and five mounts. It
+   excludes compilation, VM startup and initramfs creation.
+4. For Day 4, compare `records` divided by `stress_seconds` on the second
+   debug boot. The fixed-duration test measures how much work fits in a
+   minute. Allow extra time for participants with lower throughput.
+   These measurements apply to the virtual lab.
+
+## Recovery
+
+- For a provisioning failure, verify free space, APT connectivity and
+  the pinned packages. For a toolchain or metadata failure, read the
+  first compiler error above the failing step.
+- For an editor failure, check the Linux paths in rust-project.json.
+  Use the project under the same profile as the kernel you are building.
+- For a guest failure, inspect the last DAY0 STEP marker and serial messages.
+  A stuck guest times out after 240 seconds. Fix the cause and rerun
+  `./lab.sh day0`. No VM deletion or reset is required.
+- A firmware or host policy that disables nested virtualization is
+  acceptable when both profiles pass under TCG.
+
+## Boot Linux 7.4 and test a Rust module
 
 From KernelLab on Apple Silicon with Lima installed, run `./lab.sh`.
 The default is minimal. Choose a profile or run the complete sequence.
@@ -13,7 +52,7 @@ The last command runs standard, debug and minimal in order, stopping on
 the first error. Each run updates only the selected profile outputs.
 Allow network access for Ubuntu, APT and kernel.org. The script creates
 or starts kernellab74 and checks the Lima YAML before provisioning.
-It copies only the three VM scripts and package lock. Reserve this VM name
+It transfers the required scripts and package lock. Reserve this VM name
 for the lab. Repeated runs reuse the extracted kernel tree and regenerate
 .config, initramfs.cpio and serial.log.
 
@@ -68,3 +107,29 @@ The initial standard configuration lost VIRTIO_BLK during olddefconfig.
 The build now enables BLK_DEV and NET_CORE for the VirtIO drivers and
 checks resolved options before compilation. An invalid profile returned
 status 2 before VM access.
+
+## Day 0 validation on 2026-12-22
+
+Apple M4 Pro, macOS 27.2.1, Lima 2.3.0, Ubuntu 26.04.1 ARM64,
+QEMU 10.2.1, Clang 21.1.8, rustc 1.93.1 and bindgen 0.72.1.
+This was a repeat run on the existing workspace. Both fresh QEMU boots
+per profile used TCG, 2 vCPUs and 1 GiB RAM. The VM did not expose
+/dev/kvm, so successful KVM acceleration remains unverified.
+
+| Release | First boot | Second boot | External module |
+| --- | ---: | ---: | --- |
+| 7.4.0-standard | 0.365 s | 0.369 s | Passed twice |
+| 7.4.0-debug | 0.965 s | 0.971 s | Passed twice |
+
+The debug guest verified 5,450,512 FIFO records in 60.002 seconds.
+Both profiles passed the local documentation, editor, crate graph and
+filesystem checks. The standard guest rejected a deliberately invalid
+external module and reported the external-module step. A separate check
+with Lima absent from PATH produced a host-preflight failure report.
+The three smoke profiles passed, and the interactive debug guest accepted
+two successive loads with debugfs and tracefs mounted.
+
+Run `python3 -m unittest discover -s tests` from the repository root with
+Python 3.10 or newer for the host-side failure fixtures. They simulate
+provisioning failure, wrong release, guest panic and an abbreviated stress
+test. The real guest checks run via `./lab.sh day0`.

@@ -10,7 +10,11 @@ The development VM keeps the Linux tree, build output and logs in
 the kernel tree. Rebuilding resets the kernel configuration. The lab
 never installs its kernel or modules in Ubuntu.
 
-QEMU runs inside Ubuntu using TCG so nested virtualization is unnecessary.
+QEMU runs in Ubuntu with two vCPUs. When /dev/kvm is a character device,
+the launcher probes a paused two-CPU ARM64 virt machine with KVM and the
+host CPU. On probe failure or without KVM it uses TCG and Cortex-A72.
+The real boot explicitly selects one accelerator. Each successful Day 0
+boot records that mode and checks the online CPU count.
 The ARM64 virt machine receives only an Image and a newc initramfs.
 It has a serial console, 1 GiB RAM, no persistent disk and no NIC.
 A guest panic discards guest state while leaving the development tree intact.
@@ -38,7 +42,7 @@ serial console and initramfs settings in build.sh.
 | Profile | Intended use | Additional features |
 | --- | --- | --- |
 | minimal | Fast module exercises | Common settings only |
-| standard | Filesystem, networking and driver labs | ext4, IPv4, Unix sockets, VirtIO MMIO block and network drivers, debugfs and /proc/config.gz |
+| standard | Filesystem, networking and driver labs | ext4, IPv4, Unix sockets, VirtIO MMIO block and network drivers, debugfs, syscall tracing, tracefs and /proc/config.gz |
 | debug | Diagnose locking and execution paths | Standard plus lockdep, lock correctness checks, atomic sleep checks, list validation and ftrace function tracing |
 
 Standard targets the QEMU virt platform. Debug focuses on runtime
@@ -52,3 +56,27 @@ arch/arm64/boot/Image, samples/rust/rust_minimal.ko, initramfs.cpio
 and serial.log belong together. The release suffix identifies the
 profile in uname and module version information. The build checks
 required options after olddefconfig resolves dependencies.
+
+## Day 0 execution boundary
+
+The macOS launcher creates a unique local log and report under reports/.
+Ubuntu runs day0/check.py. It keeps the standard and debug source metadata
+in their respective Kbuild output directories, compiles external examples
+in temporary directories and launches a fresh QEMU process for each boot.
+The guest runs day0/guest.sh from the initramfs. Serial milestones identify
+the active check. A pass requires both a completion marker and power-down.
+The host keeps reports independent of disposable filesystems and out of Git.
+
+The reference module in day0/rust_telemetry.rs registers /dev/rust_telemetry
+through Rust's miscdevice API. All opens share a mutex-protected 64-entry FIFO.
+The 24-byte records hold three native-endian u64 fields for sequence,
+monotonic timestamp and deterministic value. The device rejects invalid
+write sizes and returns EAGAIN for an empty read or full write.
+
+The static guest program in day0/stress.c tests empty, invalid and full
+operations before using separate injector and reader processes. A zero
+sequence terminates the stream. The reader checks ordering, timestamp
+monotonicity, payload and producer exit. The guest measures elapsed time
+using CLOCK_MONOTONIC, including the final drain. This readiness fixture
+uses a user-space producer. The periodic in-kernel sampler, blocking reads
+and versioned ABI are later course exercises.
