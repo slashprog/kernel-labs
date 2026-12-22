@@ -12,6 +12,10 @@ Keep the files together. Installation uses macOS Bash, Git, shasum, tar
 and a working Lima installation including its guest agent. The media
 does not bootstrap Homebrew, Lima or Apple's command-line tools.
 
+See [editor preparation](VSCODE_SETUP.md#troubleshooting-and-offline-preparation)
+for optional VS Code staging. The release contains no VS Code binaries
+and requires no editor for readiness testing.
+
 ## Release contents
 
 | Asset | Purpose |

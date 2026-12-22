@@ -14,6 +14,10 @@ time for two kernel builds and two rustdoc builds. The Apple Silicon
 offline release includes both prepared trees and documentation.
 Load experimental modules only in the disposable QEMU guest.
 
+For Apple Silicon cohorts, [prepare VS Code](VSCODE_SETUP.md) before
+class and test a reload using the instructor verifier. Keep the terminal
+workflow available. Have participants back up projects stored inside Lima.
+
 ## Interpret the report
 
 1. Require exit code zero and `status` of `pass` before comparing timings. For `fail`, look up

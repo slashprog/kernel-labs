@@ -26,6 +26,21 @@ Lima. The guest receiver checks the release and module digest and reports
 the insertion result over that port. The serial login console remains
 separate. No shared filesystem or network connection is required.
 
+## VS Code execution boundary
+
+The [editor launcher](vscode.sh) includes Lima's generated SSH connection
+settings for the selected VM. Remote SSH runs the extension host inside
+Ubuntu. [The task generator](vscode/editor.py) creates profile-specific
+workspaces under `~/KernelLab/.editor` and adds participant crate roots
+to a separate copy of Kbuild's Rust project using the sample's dependencies
+and configuration. The original build metadata stays intact.
+
+Tasks run as the Lima user with separate process arguments. Saved projects
+under `~/KernelLab/labs` are copied to a temporary build directory.
+Only a successful single-module build reaches the existing release and
+digest checks in the reload path. The QEMU terminal uses the same serial
+channel as the CLI. The editor connects only to Ubuntu.
+
 ## Host inventory on 2026-12-21
 
 macOS 27.2.1, Apple M4 Pro, 12 cores, 24 GiB RAM. The project volume

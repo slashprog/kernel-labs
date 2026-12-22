@@ -23,6 +23,15 @@ supported targets. [Linux](LINUX.md) and [Windows](WINDOWS.md) use source
 builds. Each walkthrough covers prerequisites, testing, live reload and
 workspace shutdown. The detailed Lima examples below apply to macOS.
 
+## VS Code on Apple Silicon
+
+After Day 0, run `./vscode.sh debug` on the Mac. Open
+`Labs/hello_lab/hello_lab.rs` in the Remote SSH window. Run **Tasks: Run
+Task → KernelLab: Boot debug**, wait for QEMU and choose **KernelLab:
+Build and reload** after each save. These projects live in the Lima VM.
+See [VS Code setup and tasks](VSCODE_SETUP.md) for profiles, navigation,
+failure tests and backup guidance.
+
 ## Test checklist
 
 Start in the platform checkout. Windows users run `.\lab.ps1 setup` once

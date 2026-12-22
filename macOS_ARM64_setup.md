@@ -131,6 +131,10 @@ Expect three `KERNELLAB PASS` lines, one each for standard, debug and
 minimal. Earlier Apple Silicon Day 0 runs used QEMU software emulation
 (`tcg`) inside the VZ development VM.
 
+For an optional editor workflow, follow [VS Code setup](VSCODE_SETUP.md)
+from the Mac source checkout. The steps below use the Mac terminal
+workflow and a separate copy of the example.
+
 ## 4. Check both guest CPUs and load a Rust module
 
 **Terminal 1 on macOS**
