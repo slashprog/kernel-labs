@@ -11,7 +11,7 @@ kernel must stay free of experimental modules.
 | Windows x86_64 | WSL2 | x86_64 PC | [Quick start](WINDOWS.md) or [step-by-step setup and testing](Windows_x86_setup.md) |
 | macOS Apple Silicon | Lima VZ | ARM64 virt | [Offline](#install-the-prebuilt-course-offline) or [source](#first-run-from-source) |
 | Linux ARM64 | Rootless Podman | ARM64 virt | [ARM64 notes](LINUX.md#arm64) or [Raspberry Pi 5 setup and testing](Linux_ARM64_setup.md) (validation pending) |
-| Windows ARM64 | WSL2 | ARM64 virt | [Experimental, untested](WINDOWS.md) |
+| Windows ARM64 | WSL2 | ARM64 virt | [Quick start](WINDOWS.md) or [Snapdragon setup and testing](Windows_ARM64_setup.md) (experimental, untested) |
 
 Intel Macs are outside the supported targets. The offline release below
 is for Apple Silicon only. Linux and Windows currently build from source.
