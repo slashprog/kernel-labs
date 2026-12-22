@@ -5,8 +5,16 @@ cd "$HOME"
 [[ $ID == ubuntu && $VERSION_ID == 26.04 && $(uname -m) == aarch64 ]]
 mkdir -p KernelLab
 cd KernelLab
-sudo apt-get update
 mapfile -t packages < scripts/packages.lock
+if [[ -f .prebuilt ]]; then
+  for pin in "${packages[@]}"; do
+    [[ $(dpkg-query -W -f='${Version}' "${pin%%=*}") == "${pin#*=}" ]] ||
+      { echo "Incorrect offline package: $pin" >&2; exit 1; }
+  done
+  echo "Using offline release $(cat .prebuilt)"
+  exit 0
+fi
+sudo apt-get update
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 dpkg-query -W > packages.tsv
 archive=linux-7.4.tar.xz

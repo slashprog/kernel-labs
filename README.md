@@ -9,7 +9,66 @@ The persistent Lima VM, `kernellab74`, holds your source and build files.
 QEMU runs inside it and powers down after each test. Only QEMU loads the
 experimental module. Never run the embedded module commands in Ubuntu.
 
-## First run
+## Install the prebuilt course offline
+
+Use the [v0.2.0 release](https://github.com/slashprog/kernel-labs/releases/tag/v0.2.0)
+for Apple Silicon. An instructor downloads the release assets once and
+copies the complete directory to participants. The GitHub-generated
+source ZIP alone does not contain binaries. On a connected Mac with
+access to the private repository, run
+
+```bash
+gh release download v0.2.0 --repo slashprog/kernel-labs --dir KernelLab-0.2.0
+cd KernelLab-0.2.0
+shasum -a 256 SHA256SUMS
+shasum -a 256 -c SHA256SUMS
+```
+
+Compare the manifest digest with the trusted release notes before running
+any installer. Preserve the filenames. Use a local path with letters,
+numbers, spaces, dots, underscores and hyphens. The media is about 1.6 GB.
+Participants need **Git and Lima already installed** on an Apple Silicon
+Mac with permission to run VZ. The tested host uses Lima 2.3.0. No Homebrew
+or GitHub sign-in is required during installation. Reserve at least 40 GB
+on the Lima volume and close other large VMs before starting.
+
+On the participant Mac, from the copied release directory, run
+
+```bash
+shasum -a 256 -c SHA256SUMS
+bash install.sh
+cd ~/KernelLab-offline
+./lab.sh day0
+```
+
+The installer creates the separate `kernellab74-offline` Lima instance
+with 8 vCPUs, 8 GiB RAM and an 80 GiB virtual disk. It installs the
+checksummed Ubuntu packages, Linux source, three images and paired module
+trees. Standard and debug include local rustdoc and editor projects. Both
+Mac and Ubuntu checkouts start on a local `participant` branch at the
+release revision. You can disconnect the media after installation.
+
+Use the same `./lab.sh` commands from the offline checkout. It detects
+the offline instance automatically. Day 0 verifies the prebuilt kernels
+and builds the external modules locally. It skips network provisioning
+and kernel rebuilds. For VM management, substitute `kernellab74-offline`
+for `kernellab74` in the commands below. The VM checkout is
+`~/KernelLab/course`, already initialized. Skip the manual Git import.
+
+```bash
+./lab.sh all
+./lab.sh shell debug examples/hello_lab
+# In a second terminal, from the same offline checkout
+./lab.sh reload debug examples/hello_lab
+```
+
+Repeat installation with the same release to resume or verify the media.
+It preserves existing checkouts and refuses a different installed revision.
+Use `KERNELLAB_DEST=/absolute/new/path bash install.sh` for an alternate
+Mac checkout. Run `bash install.sh --verify` for a media-only check.
+For packaging, file layout and recovery, see [Distribution](DISTRIBUTION.md).
+
+## First run from source
 
 For a course checkout, run `gh repo clone slashprog/kernel-labs ~/Projects/KernelLab`
 once with an authorized GitHub account. Skip this if you already have a checkout.

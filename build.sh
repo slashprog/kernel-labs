@@ -3,6 +3,12 @@ set -euo pipefail
 profile=${1:-minimal}
 case "$profile" in minimal|standard|debug) ;; *) exit 2 ;; esac
 out="$HOME/KernelLab/build/$profile"
+if [[ -f $HOME/KernelLab/.prebuilt ]]; then
+  cd "$out"
+  sha256sum --check --quiet prebuilt.sha256
+  echo "Verified prebuilt $profile"
+  exit 0
+fi
 mkdir -p "$out"
 cd "$HOME/KernelLab/src-7.4"
 export KBUILD_OUTPUT="$out"

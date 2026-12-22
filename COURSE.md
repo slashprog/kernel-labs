@@ -133,3 +133,13 @@ Run `python3 -m unittest discover -s tests` from the repository root with
 Python 3.10 or newer for the host-side failure fixtures. They simulate
 provisioning failure, wrong release, guest panic and an abbreviated stress
 test. The real guest checks run via `./lab.sh day0`.
+
+## Offline classroom preparation
+
+Follow [the distribution guide](DISTRIBUTION.md) to copy the complete
+release to each participant. Record the release's trusted manifest
+digest separately. Check Git and Lima on the Mac before disconnecting.
+Have participants run the installer, then run Day 0 from the offline
+checkout. Compare offline_revision across reports before comparing
+timings. The offline workspace already has a Git checkout in
+~/KernelLab/course. Students can commit locally without a GitHub login.

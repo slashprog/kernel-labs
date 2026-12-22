@@ -80,3 +80,14 @@ monotonicity, payload and producer exit. The guest measures elapsed time
 using CLOCK_MONOTONIC, including the final drain. This readiness fixture
 uses a user-space producer. The periodic in-kernel sampler, blocking reads
 and versioned ABI are later course exercises.
+
+## Offline distribution boundary
+
+The [release workflow](DISTRIBUTION.md) separates the connected builder
+from a new kernellab74-offline instance. Only the pinned cloud image,
+selected packages, upstream source, generated SDK files and Git history
+cross that boundary. No VM disk, SSH credentials or participant home is
+exported. The Linux account is student. A release marker binds the
+offline Mac checkout to the installed Ubuntu workspace. The launcher
+checks its profile outputs and consumes them without invoking a kernel
+rebuild. The external module build and disposable guest remain unchanged.

@@ -4,6 +4,10 @@ usage() {
   echo "Usage: ./lab.sh day0 or ./lab.sh [minimal|standard|debug|all] or ./lab.sh shell [minimal|standard|debug] [project-directory] or ./lab.sh reload PROFILE PROJECT [file.ko]" >&2
   exit 2
 }
+if [[ ${1:-} == bundle ]]; then
+  shift
+  exec bash "$(dirname "$0")/distribution/bundle.sh" "$@"
+fi
 mode=test
 selected=
 if [[ ${1:-} == shell || ${1:-} == reload ]]; then
@@ -58,21 +62,31 @@ if [[ $mode == day0 ]]; then
   step=lima-start
 fi
 vm=kernellab74
+config=$vm.yaml
+if [[ -f .offline.yaml ]]; then
+  vm=kernellab74-offline
+  config=.offline.yaml
+  [[ -s .offline-revision ]] || { echo "Finish the offline installation first" >&2; exit 1; }
+fi
 instance="${LIMA_HOME:-$HOME/.lima}/$vm"
 remote() { limactl shell --workdir=/ "$vm" "$@"; }
 if [[ $mode == reload ]]; then
-  cmp "$vm.yaml" "$instance/lima.yaml" || exit 1
+  cmp "$config" "$instance/lima.yaml" || exit 1
   remote bash -ec '
     [[ -S "$HOME/KernelLab/build/$1/.live/port" ]] ||
       { echo "Start ./lab.sh shell $1 first" >&2; exit 1; }
   ' lab "$profile"
 else
   if [[ ! -d $instance ]]; then
-    limactl create --tty=false "./$vm.yaml"
+    [[ $vm == kernellab74 ]] || { echo "Run the release installer to recreate your offline VM" >&2; exit 1; }
+    limactl create --tty=false "./$config"
   fi
-  cmp "$vm.yaml" "$instance/lima.yaml" || exit 1
+  cmp "$config" "$instance/lima.yaml" || exit 1
   if [[ $(limactl list "$vm" --format '{{.Status}}') != Running ]]; then
     limactl start --tty=false "$vm"
+  fi
+  if [[ $vm == kernellab74-offline ]]; then
+    remote bash -ec 'test "$(cat "$HOME/KernelLab/.prebuilt")" = "$1"' lab "$(cat .offline-revision)"
   fi
   if [[ $mode == day0 ]]; then
     step=script-transfer
@@ -81,7 +95,12 @@ else
       examples/hello_lab/{Kbuild,hello_lab.rs} |
       remote bash -ec 'mkdir -p "$HOME/KernelLab/scripts"; tar -xf - -C "$HOME/KernelLab/scripts"'
     step=readiness-runner
-    remote bash -ec 'exec python3 "$HOME/KernelLab/scripts/day0/check.py"' > "$report.json"
+    remote bash -ec '
+      if [[ -f "$HOME/KernelLab/.prebuilt" ]]; then
+        exec sudo unshare --net -- sudo -Hu "$USER" python3 "$HOME/KernelLab/scripts/day0/check.py"
+      fi
+      exec python3 "$HOME/KernelLab/scripts/day0/check.py"
+    ' > "$report.json"
     exit
   fi
   COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh reload.py guest-reload.sh |
@@ -89,7 +108,7 @@ else
       mkdir -p "$HOME/KernelLab/scripts"
       cd "$HOME/KernelLab/scripts"
       tar -xf -
-      if [[ $2 == shell && -s ../build/$1/arch/arm64/boot/Image &&
+      if [[ $2 == shell && ! -f ../.prebuilt && -s ../build/$1/arch/arm64/boot/Image &&
             -s ../build/$1/samples/rust/rust_minimal.ko ]] &&
           grep -qx CONFIG_VIRTIO_CONSOLE=y "../build/$1/.config"; then
         exit 0

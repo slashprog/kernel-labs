@@ -9,3 +9,7 @@ Module.symvers
 modules.order
 __pycache__/
 reports/
+
+/dist/
+/.offline.yaml
+/.offline-revision

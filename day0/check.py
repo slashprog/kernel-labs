@@ -43,7 +43,8 @@ def prepare(profile, work):
     for path in ("include/generated/autoconf.h", "Module.symvers", "rust/libkernel.rmeta"):
         require((tree / path).stat().st_size, f"empty {path}")
     progress(f"{profile}/editor")
-    run("make", "-C", tree, "LLVM=1", "rust-analyzer")
+    if not (LAB / ".prebuilt").exists():
+        run("make", "-C", tree, "LLVM=1", "rust-analyzer")
     run("vim", "-Nu", "NONE", "-i", "NONE", "-n", "-es", "-R", "rust-project.json",
         "-S", HERE / "check.vim", cwd=tree)
     progress(f"{profile}/rust-analyzer")
@@ -53,7 +54,8 @@ def prepare(profile, work):
         "--disable-build-scripts", "--skip-lowering", "--skip-inference",
         "--skip-const-eval", "--skip-mir-stats", "--skip-data-layout", cwd=tree)
     progress(f"{profile}/rustdoc")
-    run("make", "-C", tree, "LLVM=1", "-j6", "rustdoc")
+    if not (LAB / ".prebuilt").exists():
+        run("make", "-C", tree, "LLVM=1", "-j6", "rustdoc")
     index = tree / "Documentation/output/rust/rustdoc/kernel/index.html"
     pages = subprocess.check_output(["w3m", "-dump", index])
     require(b"Crate kernel" in pages, "Cannot read the kernel crate documentation")
@@ -116,6 +118,8 @@ def main():
         require(platform.machine() == "aarch64", "expected ARM64 Linux")
         progress("provision")
         run("bash", "provision.sh")
+        if (LAB / ".prebuilt").exists():
+            report["offline_revision"] = (LAB / ".prebuilt").read_text().strip()
         report["toolchain"] = {
             name: subprocess.check_output([name, "--version"], text=True).splitlines()[0]
             for name in ("rustc", "bindgen", "clang", "qemu-system-aarch64")
