@@ -84,3 +84,19 @@ host. Raspberry Pi 5 is untested. Use a 64-bit OS with Podman, an SSD
 for the build volume and adequate cooling. A Pi validation run should
 check both guest CPUs, module reload and the Day 0 report. Report host
 page size with `getconf PAGESIZE` and the actual acceleration mode.
+
+## Linux x86_64 validation
+
+On Omarchy 4.6.1 with rootless Podman 6.2.1 and QEMU 10.2.1, Linux
+7.4.0 standard and debug each passed two KVM cold boots and external
+Rust module checks. Day 0 passed with 14,939,302 telemetry records in
+60 seconds on debug. This count describes one run and is not a threshold.
+The workspace used rustc 1.93.1, bindgen 0.72.1 and Clang 21.1.8.
+
+Minimal passed with both KVM and software emulation. A live edit and
+reload preserved guest state. A deliberate compilation failure left
+the previous module loaded and available for clean removal.
+
+The complete `./lab.sh all` run passed on KVM. The debug shell also
+preserved guest state across a rebuild and reload of hello_lab and
+allowed manual unload. A reload after poweroff failed as expected.

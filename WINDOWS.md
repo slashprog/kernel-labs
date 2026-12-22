@@ -93,3 +93,13 @@ Retry `.\lab.ps1 setup` for a failed package installation. If an import
 failed before the marker was written, check the registered distributions
 and installation directory first. The launcher deliberately refuses to
 overwrite an existing directory or reuse an unrelated registration.
+
+## Validation so far
+
+PowerShell 7 tests on macOS exercised setup, checksum rejection, paths
+with spaces and error propagation using a simulated wsl.exe. On Linux,
+the pinned amd64 Ubuntu Base filesystem was provisioned in a temporary
+rootless container. The student account built Linux 7.4 minimal and
+passed the Rust module smoke test using QEMU TCG. Actual WSL2 import,
+Windows filesystem access, serial interaction and Day 0 are pending
+validation on Windows x86_64. Neither test covered Snapdragon.
