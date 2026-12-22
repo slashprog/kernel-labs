@@ -200,16 +200,25 @@ reload after restart. It removes only its temporary participant project.
 The interface must be checked separately.
 
 On a prepared source VM with all three kernels built and no live guests,
-run the following from the Mac checkout after launching the editor.
+run the following from the Mac checkout. This starts Lima if needed
+and runs the checks without opening another editor window.
 
 ```bash
-ssh lima-kernellab74 'cd ~/KernelLab && python3 -u' < vscode/verify.py
+for profile in minimal standard debug; do
+  ./vscode.sh "$profile" --verify || break
+done
 ```
 
 The verifier exercises the generated process tasks over SSH with a
-unique disposable project per profile. It checks duplicate creation,
+unique disposable project per profile. Expect a Module definition in
+`rust/kernel/module.rs` and a PASS for each profile. Both launchers
+check the task arguments and analyzer settings before creating a test
+project. If a check rejects a customized workspace, back it up as
+described under [Explorer and persistence](#explorer-and-persistence)
+and regenerate it. The verifier checks duplicate creation,
 build, boot, load, live edit, compilation failure, guest state, unload,
-cleanup and reindexing. It does not drive the VS Code interface.
+wrong-profile rejection, recovery after abrupt guest loss, cleanup and
+reindexing. It does not drive the VS Code interface.
 
 ## Validation on Windows x86_64
 
@@ -259,3 +268,16 @@ passed the smoke and serial log checks. The Day 0 task passed both
 profiles and processed 4,254,865 records in 60.002 seconds on TCG.
 This is one observation, not a speed requirement. Manual task picker
 interaction and offline editor setup remain unverified.
+
+After the Windows integration landed, the Mac verifier resolved
+`kernel::Module` in all three profiles. Each passed live replacement,
+failed-build recovery, wrong-profile rejection, abrupt guest loss and
+reload after restart. The analyzer logged "No path was found" watcher
+warnings during the probes. Definition lookup succeeded, but these
+probes do not verify automatic refresh after edits. Run **Refresh Rust
+project** and restart the analyzer if navigation becomes stale.
+
+The Mac CLI regression passed all three smoke tests and four Day 0
+TCG boots with 4,999,286 records in 60.003 seconds. Windows launcher
+tests on this Mac used simulated WSL. The Windows hardware results
+above describe the earlier Windows run.

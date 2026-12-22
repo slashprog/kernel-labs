@@ -39,6 +39,8 @@ elif "id" in args:
     print(os.getenv("ACCOUNT", "student"))
 elif "ps" in args:
     print("make")
+elif "vscode/verify.py" in args:
+    sys.exit(int(os.environ.get("VERIFY_CODE", 0)))
 elif "student" in args:
     sys.exit(int(os.environ.get("RETURN_CODE", 0)))
 """)
@@ -60,11 +62,24 @@ function Get-ItemProperty { process {
     [pscustomobject]@{DistributionName='KernelLab74'; Version=2
         BasePath=(Join-Path $env:LOCALAPPDATA 'KernelLab74/Ubuntu')}
 } }
-& "$PSScriptRoot/vscode.ps1" @args
+if ($args -contains '-Verify') {
+    & "$PSScriptRoot/vscode.ps1" $args[0] -Verify
+} else {
+    & "$PSScriptRoot/vscode.ps1" @args
+}
 exit $LASTEXITCODE
 """)
         return subprocess.run(["pwsh", "-NoProfile", "-File", wrapper, *args],
                               env=self.env, capture_output=True, text=True)
+
+    def test_verify_propagates_failure_without_opening_code(self):
+        self.env.update(VERIFY_CODE="7", ACCOUNT="root")
+        result = self.editor("standard", "-Verify")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[-1][:4], ["-d", "KernelLab74", "-u", "student"])
+        self.assertEqual(calls[-1][-4:], ["python3", "-u", "vscode/verify.py", "standard"])
 
     def test_editor_launch(self):
         result = self.editor()

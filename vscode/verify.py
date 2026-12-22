@@ -15,18 +15,39 @@ LAB = Path.home() / "KernelLab"
 EDITOR = LAB / ".editor"
 
 
-def verify(profile, navigation=False):
+def checked_tasks(workspace, profile):
+    # A participant may have customized this workspace. Validate the entire
+    # invocation before creating anything or running a clean task.
+    config = json.loads(workspace.read_text())
+    settings = config["settings"]
+    if (settings.get("rust-analyzer.server.path") != "/usr/lib/rust-1.97/bin/rust-analyzer"
+            or settings.get("rust-analyzer.linkedProjects") != [str(EDITOR / profile / "rust-project.json")]):
+        raise RuntimeError("Expected the generated KernelLab analyzer settings")
+    tasks = config["tasks"]["tasks"]
+    checked = {}
+    for action in ("new", "build", "boot", "reload", "clean", "index"):
+        args = [str(EDITOR / "vscode/editor.py"), action, profile]
+        if action == "new":
+            args.append("${input:module}")
+        elif action in ("build", "reload", "clean"):
+            args.append("${fileDirname}")
+        matches = [t for t in tasks if t.get("type") == "process"
+                   and t.get("command") == "python3" and t.get("args") == args
+                   and t.get("options", {}).get("cwd") == str(LAB / "labs")]
+        if len(matches) != 1:
+            raise RuntimeError("Expected one generated KernelLab task", action)
+        checked[action] = matches[0]
+    return checked
+
+
+def verify(profile):
     name = "klcheck_" + uuid.uuid4().hex[:12]
     project = LAB / "labs" / name
     workspace = EDITOR / f"KernelLab-{profile}.code-workspace"
-    tasks = json.loads(workspace.read_text())["tasks"]["tasks"]
+    tasks = checked_tasks(workspace, profile)
 
     def task(action, expect_failure=False, env=None):
-        entry = next(t for t in tasks if t["args"][1] == action)
-        if (entry["command"] != "python3" or
-                entry["args"][:3] != [str(EDITOR / "vscode/editor.py"), action, profile] or
-                entry["options"]["cwd"] != str(LAB / "labs")):
-            raise RuntimeError("Expected the generated KernelLab task", action)
+        entry = tasks[action]
         values = {"${input:module}": name, "${fileDirname}": str(project)}
         cmd = [entry["command"], *(values.get(a, a) for a in entry["args"])]
         cwd = entry["options"]["cwd"]
@@ -59,9 +80,9 @@ def verify(profile, navigation=False):
     source = project / (name + ".rs")
     try:
         task("new", True)
-        if navigation:
-            subprocess.run(["python3", Path(__file__).with_name("navigation.py"), workspace, source],
-                           timeout=120, check=True)
+        probe = (EDITOR / "vscode/navigation.py" if __file__ == "<stdin>"
+                 else Path(__file__).with_name("navigation.py"))
+        subprocess.run(["python3", probe, workspace, source], timeout=120, check=True)
         task("build")
         other = "standard" if profile == "debug" else "debug"
         output_dir = EDITOR / profile / "modules" / name
@@ -127,7 +148,7 @@ def verify(profile, navigation=False):
 
 if __name__ == "__main__":
     if sys.argv[1:]:
-        verify(sys.argv[1], navigation=True)
+        verify(sys.argv[1])
     else:
         for profile in ("minimal", "standard", "debug"):
             subprocess.run(["python3", EDITOR / "vscode/editor.py", "prepare", profile], check=True)

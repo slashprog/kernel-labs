@@ -81,3 +81,23 @@ class EditorTests(unittest.TestCase):
                 path.write_text('// participant settings\n{}')
                 editor.main("prepare", "debug")
                 self.assertEqual(path.read_text(), '// participant settings\n{}')
+
+    def test_verifier_rejects_redirected_tasks_and_analyzer(self):
+        from vscode import verify
+        path = self.tools / "KernelLab-debug.code-workspace"
+        config = editor.workspace("debug")
+        tasks = config["tasks"]["tasks"]
+        tasks.insert(0, {"label": "Participant task", "type": "shell"})
+        with patch.multiple(verify, LAB=self.lab, EDITOR=self.tools):
+            path.write_text(json.dumps(config))
+            self.assertIn("clean", verify.checked_tasks(path, "debug"))
+            clean = next(t for t in tasks if "clean" in t.get("args", []))
+            clean["args"][-1] = str(self.projects / "hello_lab")
+            path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(RuntimeError, "clean"):
+                verify.checked_tasks(path, "debug")
+            clean["args"][-1] = "${fileDirname}"
+            config["settings"]["rust-analyzer.server.path"] = "/other/server"
+            path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(RuntimeError, "analyzer"):
+                verify.checked_tasks(path, "debug")
