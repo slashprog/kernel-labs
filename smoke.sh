@@ -72,6 +72,7 @@ if [ -f /day0 ]; then
   exit 1
 fi
 if [ -f /interactive ]; then
+  dmesg -n 7
   sh /guest-reload.sh &
   cd /modules
   echo "KernelLab QEMU guest. Sample: /rust_minimal.ko. Type exit to power down."
@@ -89,6 +90,8 @@ echo "Duplicate load rejected"
 rmmod rust_minimal
 cat /proc/modules
 [ -z "$(cat /proc/modules)" ]
+dmesg | grep -F 'Rust minimal sample (init)'
+dmesg | grep -F 'Rust minimal sample (exit)'
 echo "KERNELLAB PASS"
 poweroff -f
 INIT
@@ -104,6 +107,8 @@ if [[ ${KERNELLAB_ACCEL:-auto} != tcg && -c /dev/kvm ]] &&
   cpu=host
 fi
 echo "KernelLab accelerator: $accel"
+# Avoid interleaving asynchronous PCI printk with serial readiness markers.
+if [[ $machine == pc ]]; then console="$console quiet"; fi
 qemu=("$emulator" -machine "$machine,accel=$accel" -cpu "$cpu" -smp 2 -m 1024M
   -nodefaults -display none -serial stdio -nic none -no-reboot
   -kernel "$image" -initrd "$archive"

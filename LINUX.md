@@ -1,0 +1,86 @@
+# Linux hosts
+
+The Linux launcher uses rootless Podman to keep Ubuntu 26.04 packages
+and build files separate from the host distribution. The workspace
+shares the Linux host kernel. Only the disposable QEMU guest loads
+experimental modules. Never run insmod or rmmod in the container.
+
+## First run
+
+Install Git and rootless Podman using your distribution's package manager.
+Run these commands as your regular user. Allow network access to GitHub,
+Docker Hub, Ubuntu mirrors and kernel.org. Budget 40 GB of free space
+where Podman stores volumes, and preferably 16 GB RAM.
+
+```bash
+git clone https://github.com/slashprog/kernel-labs.git
+cd kernel-labs
+podman info --format '{{.Host.Security.Rootless}}'
+./lab.sh minimal
+./lab.sh day0
+```
+
+The Podman check should print true. KernelLab creates a container called
+`kernellab74` and a persistent volume called `kernellab74-work`. Reserve
+these names for this lab. The first run downloads a digest-pinned
+multi-architecture Ubuntu image and compiles Linux. Subsequent runs
+reuse the volume. Day 0 generates local documentation and editor files,
+boots standard and debug twice each and runs the 60-second telemetry
+check. Reports appear under `reports/` in the checkout.
+
+## Module development
+
+Open the guest from terminal 1 in the checkout.
+
+```bash
+./lab.sh shell debug examples/hello_lab
+```
+
+Leave the QEMU prompt open. Edit the example in the checkout, then run
+this from terminal 2 in the same directory.
+
+```bash
+./lab.sh reload debug examples/hello_lab
+```
+
+The guest loads the new module. Check `lsmod` and `dmesg` at the QEMU
+prompt. Repeat after saving another change. Type `exit` to power down
+the disposable guest.
+
+## Manage the workspace
+
+```bash
+podman ps -a --filter name=kernellab74
+podman exec -it kernellab74 bash
+```
+
+The container user is root inside a user namespace. The workspace
+is `/root/KernelLab`. Use `exit` to leave the container. After closing
+all guests and waiting for builds to finish, stop it with
+`podman stop kernellab74`. The launcher restarts it on demand.
+Keep project sources in the host checkout and back up any work stored
+only in the volume. Removing the volume deletes its contents.
+
+## Acceleration
+
+KernelLab passes /dev/kvm to the container on creation if the current
+user can access it. The launcher probes QEMU and falls back to TCG if
+necessary. It uses no privileged container or host kernel module tools.
+Check `KernelLab accelerator` in the serial output or the Day 0 JSON.
+To request software emulation explicitly, run
+
+```bash
+KERNELLAB_ACCEL=tcg ./lab.sh shell minimal
+```
+
+If the runtime rejects keep-groups, use a rootless Podman installation
+with crun. KVM access is determined at container creation. Avoid changing
+global device permissions for the course.
+
+## ARM64
+
+The same entry point selects native ARM64 and QEMU virt on a 64-bit Linux
+host. Raspberry Pi 5 is untested. Use a 64-bit OS with Podman, an SSD
+for the build volume and adequate cooling. A Pi validation run should
+check both guest CPUs, module reload and the Day 0 report. Report host
+page size with `getconf PAGESIZE` and the actual acceleration mode.
