@@ -1,0 +1,382 @@
+# KernelLab
+
+Build a Rust-enabled Linux 7.4 kernel on Apple Silicon and test a Rust
+module in a disposable ARM64 guest. One command creates the development
+VM, installs the toolchain, builds the kernel and runs the test.
+
+**Run commands on macOS unless a section explicitly says Ubuntu.**
+The persistent Lima VM, `kernellab74`, holds your source and build files.
+QEMU runs inside it and powers down after each test. Only QEMU loads the
+experimental module. Never run the embedded module commands in Ubuntu.
+
+## First run
+
+The tested setup uses Apple Silicon, Homebrew and Lima 2.3.0. The
+[VM configuration](kernellab74.yaml) allocates 8 CPUs, 12 GiB RAM and
+an 80 GiB virtual disk. Check free space on the volume holding Lima's
+data. Connect that volume first if you keep VMs on an external drive.
+
+```bash
+cd ~/Projects/KernelLab
+command -v limactl || brew install lima
+limactl --version
+limactl list
+df -h .
+```
+
+Reserve the name `kernellab74` for this project. If it already belongs to
+another VM, stop here. For a new lab or an existing KernelLab installation,
+run the default minimal profile.
+
+```bash
+./lab.sh
+```
+
+The first run downloads Ubuntu 26.04 LTS ARM64, Ubuntu packages and the
+Linux 7.4 archive. Later runs reuse the VM and source tree but still run
+`apt-get update`. QEMU and the compiler tools are installed inside Ubuntu.
+
+Look for this sequence in the serial output.
+
+```text
+rust_minimal: Rust minimal sample (init)
+...
+insmod: can't insert '/rust_minimal.ko': File exists
+Duplicate load rejected
+...
+rust_minimal: Rust minimal sample (exit)
+KERNELLAB PASS
+reboot: Power down
+```
+
+The second insertion deliberately fails. The test also checks the booted
+release, confirms the module is live and verifies removal. A successful
+run exits with status zero and leaves the development VM running.
+
+## Choose a profile
+
+| macOS command | Use it for |
+| --- | --- |
+| `./lab.sh minimal` | Quick module exercises. Same as `./lab.sh`. |
+| `./lab.sh standard` | Adds ext4, networking, VirtIO drivers, debugfs and embedded kernel configuration. |
+| `./lab.sh debug` | Adds lockdep, atomic sleep checks, list validation and function tracing to standard. |
+| `./lab.sh all` | Runs standard, debug and minimal in sequence. Stops at the first failure. |
+
+Expect three `KERNELLAB PASS` lines for a successful full run. Keep kernel builds separate from interactive sessions. During a shell
+session you can [reload a module](#reload-a-module-without-rebooting)
+from a second terminal.
+
+## Boot an interactive QEMU shell
+
+Choose one command in a Mac terminal.
+
+```bash
+./lab.sh shell minimal
+./lab.sh shell standard
+./lab.sh shell debug
+```
+
+The default for `./lab.sh shell` is minimal. Lima starts automatically.
+The launcher reuses the profile's kernel Image and sample module when
+both exist. If either is missing it provisions Ubuntu and builds the
+profile. After kernel changes, run the corresponding automated command
+such as `./lab.sh debug` to force a rebuild before opening the shell.
+
+**Run module commands only at the QEMU prompt**, for example
+`qemu-7.4.0-debug #`. The BusyBox root shell starts in `/modules`.
+No module is loaded automatically. Try the bundled sample first.
+
+```sh
+uname -r
+insmod /rust_minimal.ko test_parameter=42
+lsmod
+dmesg | tail -n 10
+rmmod rust_minimal
+lsmod
+dmesg | tail -n 5
+exit
+```
+
+Typing `exit` powers down QEMU and returns to macOS. Lima stays running.
+Interactive sessions have no timeout and preserve the automated serial
+log. Guest files disappear on shutdown or a crash. Keep source on the Mac or in Ubuntu.
+
+## Reload a module without rebooting
+
+Use two macOS terminals in the KernelLab directory. Choose the same
+profile in both. Live reload works with minimal, standard and debug.
+
+**Terminal 1** starts the guest. Keep the QEMU prompt open. If upgrading
+from an earlier version, close the old guest first. The launcher builds
+a kernel with VirtIO console support the first time it needs one.
+
+```bash
+./lab.sh shell debug
+```
+
+**Terminal 2** builds the Mac project in Lima and loads it in that
+running guest. Wait until the QEMU prompt appears before running this.
+
+```bash
+./lab.sh reload debug examples/hello_lab
+```
+
+Edit the greeting in [hello_lab.rs](examples/hello_lab/hello_lab.rs)
+on your Mac, save it and repeat the same reload command. The first run
+loads the module. Subsequent runs unload the old version and insert the
+new one. You can also reload a module you initially loaded by hand.
+
+**At the QEMU prompt in Terminal 1**, check for the previous module's
+farewell and the edited greeting. The updated file is in `/modules`.
+
+```sh
+lsmod
+dmesg | tail -n 12
+cat /proc/uptime
+```
+
+Leave the shell running for the next edit. Type `exit` when finished.
+
+### Reloading your own code
+
+For a project producing one module, replace `examples/hello_lab` with
+your project directory. For multiple outputs, specify one filename.
+
+```bash
+./lab.sh reload debug "$HOME/Projects/My Rust Module" sensor.ko
+```
+
+- Run one reload at a time. Only one interactive guest per profile can
+  listen for updates. The command targets that profile's running guest.
+- Lima sends the selected module over a dedicated VirtIO serial port.
+  The guest checks the release and SHA-256 digest before unloading.
+  The shell stays open and the guest keeps its files and uptime.
+- A compile failure leaves the current module running. If removal fails,
+  close open device handles or unload dependent modules first. Reload
+  dependencies in order. The command never forces removal.
+- If insertion fails, the guest attempts to reinsert the previous file
+  from `/modules` when available. Check `lsmod` and `dmesg`. Each insertion
+  uses default parameters and resets module state. Use manual removal and
+  insertion for custom parameters.
+- A timeout leaves the result uncertain. Check the guest console before
+  retrying. A guest panic or a kernel configuration change requires a new
+  guest. Source remains on macOS.
+
+## Develop a Rust module on macOS
+
+Keep your project on the Mac and use your preferred editor. Lima builds a
+temporary copy with the selected kernel's LLVM and Rust toolchain. You
+need no local Rust installation, shared folders or manual file transfers.
+
+From the KernelLab directory on **macOS**, try the included
+[hello_lab source](examples/hello_lab/hello_lab.rs) and
+[Kbuild](examples/hello_lab/Kbuild).
+
+```bash
+./lab.sh shell debug examples/hello_lab
+```
+
+Wait for **`qemu-7.4.0-debug #`**. The compiled file is already in
+`/modules`. Loading it is a manual step inside QEMU.
+
+```sh
+insmod ./hello_lab.ko
+lsmod
+rmmod hello_lab
+dmesg | tail -n 8
+exit
+```
+
+Look for `Hello from KernelLab!` and `Goodbye from KernelLab!`. Edit
+the messages on macOS and use `./lab.sh reload debug examples/hello_lab`
+from another Mac terminal before exiting to update the running guest.
+Launching again after exit also takes a fresh snapshot.
+
+### Use your own project
+
+Pass a self-contained project directory with a top-level Kbuild or
+kernel-compatible Makefile. For example, `obj-m := sensor.o` builds
+`sensor.rs` into `sensor.ko`. Use a matching Rust module name.
+Choose any one profile and quote paths containing spaces.
+
+```bash
+./lab.sh shell minimal "$HOME/Projects/My Rust Module"
+./lab.sh shell standard "$HOME/Projects/My Rust Module"
+./lab.sh shell debug "$HOME/Projects/My Rust Module"
+```
+
+- Select only the module directory. The launcher copies the directory
+  tree, including hidden files, except Git metadata, target directories
+  and common build artifacts. Keep secrets outside this directory.
+  Only build trusted projects because Kbuild runs commands in Lima.
+- Lima runs external-module Kbuild against the selected profile. A failed
+  build or a build producing no modules stops before boot. Fix errors on
+  the Mac and rerun the same command.
+- All resulting `.ko` files appear together in `/modules`. Give each a
+  unique filename. A Mac-built file takes precedence over a same-named
+  Ubuntu inbox file for this session only. Load dependencies first.
+- The launcher cleans up the temporary VM build on exit. A later shell
+  without the project argument uses only the normal Ubuntu inbox and
+  bundled sample. The original Mac files stay in place.
+
+### Alternative workflow for projects stored in Ubuntu
+
+On the Mac, build the desired profile with `./lab.sh debug` if needed,
+then enter Ubuntu with `limactl shell --workdir=/ kernellab74`.
+
+**In Ubuntu**, create a starter project once from the upstream Rust
+sample. For an existing project, change to its Kbuild directory instead.
+
+```bash
+cd ~/KernelLab &&
+  mkdir my_demo && cd my_demo &&
+  sed 's/rust_minimal/kl_demo/g' ../src-7.4/samples/rust/rust_minimal.rs > kl_demo.rs &&
+  echo 'obj-m := kl_demo.o' > Kbuild
+```
+
+After each edit, build from the project directory in Ubuntu. Use the
+same profile for compilation and boot. Substitute your own module name
+for `kl_demo` if needed.
+
+```bash
+profile=debug
+lab="$HOME/KernelLab"
+mkdir -p "$lab/modules/$profile"
+make -C "$lab/build/$profile" LLVM=1 M="$PWD" modules &&
+  cp kl_demo.ko "$lab/modules/$profile/" &&
+  modinfo -F vermagic kl_demo.ko
+```
+
+Check that the version starts with `7.4.0-debug`. In a **Mac terminal**
+run `./lab.sh shell debug`. Each boot copies regular `.ko` files directly
+inside Ubuntu's `~/KernelLab/modules/debug/` into the guest's `/modules`.
+Symlinks and subdirectories are skipped. Relaunch after staging changes.
+
+**Inside QEMU only**, test the module.
+
+```sh
+ls -l
+insmod ./kl_demo.ko
+lsmod
+dmesg | tail -n 10
+rmmod kl_demo
+dmesg | tail -n 5
+exit
+```
+
+An external module may produce a kernel taint notice. For an invalid
+module format, compare the guest's `uname -r` with the module's vermagic
+and rebuild against the matching profile. Stage any external dependencies
+alongside your module, load them first and unload in reverse order.
+Automated tests use only the bundled sample.
+
+## Manage the development VM
+
+Use these commands after the first run. Each targets only `kernellab74`.
+
+| Task | macOS command |
+| --- | --- |
+| Check status and resources | `limactl list kernellab74` |
+| Start a stopped VM without rebuilding | `limactl start kernellab74` |
+| Open an Ubuntu shell | `limactl shell --workdir=/ kernellab74` |
+| Check Ubuntu disk space | `limactl shell --workdir=/ kernellab74 df -h /` |
+| Shut down cleanly | `limactl stop kernellab74` |
+
+Type `exit` to leave the Ubuntu shell. The VM keeps running. To restart,
+finish any builds, stop the VM, then start it again. Wait for a clean stop
+before disconnecting external storage. The next `./lab.sh` also starts a
+stopped VM automatically.
+
+### Repeat a test without rebuilding
+
+After building the debug profile, run this from macOS. Substitute
+`standard` or `minimal` to test another existing build.
+
+```bash
+limactl shell --workdir=/ kernellab74 bash -c 'bash ~/KernelLab/scripts/smoke.sh debug'
+```
+
+### Run individual stages inside Ubuntu
+
+Open the Ubuntu shell as shown above. These examples use the copies
+installed by the most recent `./lab.sh` run.
+
+```bash
+cd ~/KernelLab
+bash scripts/build.sh standard && bash scripts/smoke.sh standard
+tail -n 30 build/standard/serial.log
+```
+
+| Script | What it changes |
+| --- | --- |
+| [lab.sh](lab.sh) | Runs on the Mac. Checks the VM configuration, starts Lima and copies the runtime scripts below plus [packages.lock](packages.lock) into Ubuntu. |
+| [provision.sh](provision.sh) | Installs pinned packages, records installed versions in `packages.tsv`, verifies the archive checksum and extracts missing sources. Run `bash scripts/provision.sh` in Ubuntu to repeat this stage. |
+| [build.sh](build.sh) | Checks Rust availability, regenerates the selected profile's `.config`, validates required settings and compiles the Image and modules. |
+| [smoke.sh](smoke.sh) | Recreates the initramfs, boots QEMU with a 120-second timeout and replaces the selected profile's serial log. |
+
+[reload.py](reload.py) runs in Lima using Python's standard library.
+[guest-reload.sh](guest-reload.sh) runs only in the interactive initramfs.
+The automated smoke test has no reload port.
+
+Edit automation on the Mac. The next full run replaces the VM's script
+copies. Put persistent configuration changes in [build.sh](build.sh)
+because manual edits to the generated `.config` are lost on rebuild.
+
+## Find and preserve your work
+
+Inside Ubuntu, paths are relative to `~/KernelLab/`. Replace `<profile>`
+with `minimal`, `standard` or `debug`.
+
+```text
+src-7.4/samples/rust/rust_minimal.rs       Sample source shared by all profiles
+build/<profile>/.config                    Resolved kernel configuration
+build/<profile>/arch/arm64/boot/Image      Bootable kernel
+build/<profile>/samples/rust/rust_minimal.ko
+build/<profile>/initramfs.cpio             Disposable guest filesystem
+build/<profile>/serial.log                 Most recent guest console output
+```
+
+Keep participant projects outside the generated build directories.
+QEMU has no persistent disk or network interface. Its crashes leave the
+Ubuntu files intact. The VM has no shared Mac directories, so **deleting
+the Lima VM also deletes work stored only inside it**.
+
+To save a copy of the sample and the debug log on the Mac, run the
+following while the VM is running. Add any other edited files to your
+backup before recreating a VM.
+
+```bash
+backup=$(mktemp -d "$HOME/KernelLab-backup.XXXXXX")
+guest_home=$(limactl shell --workdir=/ kernellab74 printenv HOME)
+limactl copy "kernellab74:$guest_home/KernelLab/src-7.4/samples/rust/rust_minimal.rs" "$backup/"
+limactl copy "kernellab74:$guest_home/KernelLab/build/debug/serial.log" "$backup/"
+ls -lh "$backup"
+```
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| VM configuration differs | From the project directory, run `diff -u kernellab74.yaml "${LIMA_HOME:-$HOME/.lima}/kernellab74/lima.yaml"`. The launcher requires identical files. Confirm the instance belongs to KernelLab before changing anything. |
+| VM missing or slow to start | Check `limactl list`, the external volume if applicable and free disk space. First boot includes image conversion and Ubuntu initialization. |
+| Package version unavailable | Check network access and [packages.lock](packages.lock). Ubuntu may retire pinned versions. Use a mirror retaining the tested versions for repeatable classroom builds. |
+| Build reports a missing option | Inspect the selected `.config` after dependency resolution. Check parent options in [build.sh](build.sh). |
+| Guest times out or no pass marker appears | Read the selected `serial.log` before rerunning. Rebuild the same profile if its kernel and module are out of sync. |
+
+## Validation and further reading
+
+Live reload was tested on all three ARM64 profiles. On standard, an
+edited greeting appeared while a guest file in /tmp survived. An
+intentional compilation error left the module running and a failed
+module initialization triggered successful reinsertion of the previous
+file. Reloading with no active guest returned an error.
+
+The Mac-hosted hello_lab example compiled, loaded and unloaded on all three
+profiles. An intentional Rust compile error stopped the launch before boot.
+All three profiles passed automated and interactive tests on Apple Silicon with Ubuntu 26.04.1 ARM64.
+The current launcher targets this platform. Intel Macs, Windows and native
+Linux remain untested. The smoke test covers module loading and unloading.
+It does not exercise block or network I/O.
+
+- [Architecture and isolation](ARCHITECTURE.md)
+- [Course exercises and validation results](COURSE.md)

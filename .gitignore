@@ -1,0 +1,11 @@
+.DS_Store
+*.log
+*.ko
+*.o
+*.cmd
+*.mod
+*.mod.c
+Module.symvers
+modules.order
+__pycache__/
+reports/

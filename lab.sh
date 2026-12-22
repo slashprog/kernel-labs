@@ -1,0 +1,107 @@
+#!/bin/bash
+set -euo pipefail
+usage() {
+  echo "Usage: ./lab.sh [minimal|standard|debug|all] or ./lab.sh shell [minimal|standard|debug] [project-directory] or ./lab.sh reload PROFILE PROJECT [file.ko]" >&2
+  exit 2
+}
+mode=test
+selected=
+if [[ ${1:-} == shell || ${1:-} == reload ]]; then
+  mode=$1
+  shift
+fi
+if [[ $mode == reload ]]; then
+  [[ $# == 2 || $# == 3 ]] || usage
+  selected=${3:-}
+  set -- "$1" "$2"
+fi
+project=
+if [[ $mode != test && $# == 2 ]]; then
+  project=$(cd -- "$2" && pwd -P)
+  if [[ ! -f $project/Kbuild && ! -f $project/Makefile ]]; then
+    echo "Expected Kbuild or Makefile in $project" >&2
+    exit 2
+  fi
+elif [[ $# -gt 1 ]]; then
+  usage
+fi
+cd "$(dirname "$0")"
+profile=${1:-minimal}
+case "$profile" in
+  minimal|standard|debug) ;;
+  all) [[ $mode == test ]] || usage ;;
+  *) usage ;;
+esac
+vm=kernellab74
+instance="${LIMA_HOME:-$HOME/.lima}/$vm"
+remote() { limactl shell --workdir=/ "$vm" "$@"; }
+if [[ $mode == reload ]]; then
+  cmp "$vm.yaml" "$instance/lima.yaml" || exit 1
+  remote bash -ec '
+    [[ -S "$HOME/KernelLab/build/$1/.live/port" ]] ||
+      { echo "Start ./lab.sh shell $1 first" >&2; exit 1; }
+  ' lab "$profile"
+else
+  if [[ ! -d $instance ]]; then
+    limactl create --tty=false "./$vm.yaml"
+  fi
+  cmp "$vm.yaml" "$instance/lima.yaml" || exit 1
+  if [[ $(limactl list "$vm" --format '{{.Status}}') != Running ]]; then
+    limactl start --tty=false "$vm"
+  fi
+  COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh reload.py guest-reload.sh |
+    limactl shell --workdir=/ "$vm" bash -ec '
+      mkdir -p "$HOME/KernelLab/scripts"
+      cd "$HOME/KernelLab/scripts"
+      tar -xf -
+      if [[ $2 == shell && -s ../build/$1/arch/arm64/boot/Image &&
+            -s ../build/$1/samples/rust/rust_minimal.ko ]] &&
+          grep -qx CONFIG_VIRTIO_CONSOLE=y "../build/$1/.config"; then
+        exit 0
+      fi
+      bash provision.sh
+      mode=$2
+      set -- "$1"
+      if [[ $1 == all ]]; then set -- standard debug minimal; fi
+      for profile do
+        echo "Building $profile"
+        bash build.sh "$profile"
+        if [[ $mode == test ]]; then bash smoke.sh "$profile"; fi
+      done
+    ' lab "$profile" "$mode"
+fi
+# The archive pipe owns stdin above. Reconnect with the terminal for QEMU.
+if [[ $mode != test ]]; then
+  stage=
+  if [[ -n $project ]]; then
+    stage=$(remote mktemp -d /tmp/kernellab.XXXXXXXXXX)
+    [[ $stage =~ ^/tmp/kernellab\.[a-zA-Z0-9]{10}$ ]] || exit 1
+    trap 'remote rm -rf -- "$stage" </dev/null' EXIT
+    COPYFILE_DISABLE=1 tar -C "$project" --exclude=.git --exclude=target \
+      --exclude=.DS_Store --exclude='*.ko' --exclude='*.o' --exclude='*.cmd' \
+      --exclude=Module.symvers --exclude=modules.order -cf - . |
+      remote bash -ec '
+        mkdir "$1/src" "$1/out"
+        tar -xf - -C "$1/src"
+      ' lab "$stage"
+    remote bash -ec '
+      set -eu
+      make -C "$HOME/KernelLab/build/$2" LLVM=1 M="$1/src" modules
+      while IFS= read -r -d "" ko; do
+        dest="$1/out/${ko##*/}"
+        [[ ! -e $dest ]] || { echo "Duplicate module name: $dest" >&2; exit 1; }
+        cp "$ko" "$dest"
+      done < <(find "$1/src" -type f -name "*.ko" -print0)
+      compgen -G "$1/out/*.ko" || { echo "No modules built" >&2; exit 1; }
+    ' lab "$stage" "$profile"
+  fi
+  if [[ $mode == reload ]]; then
+    remote bash -ec '
+      exec python3 "$HOME/KernelLab/scripts/reload.py" "$1" "$2/out" "${3:-}"
+    ' lab "$profile" "$stage" "$selected"
+    exit
+  fi
+  remote bash -ec '
+    exec bash "$HOME/KernelLab/scripts/smoke.sh" "$1" shell "${2:-}"
+  ' lab "$profile" "$stage"
+fi
