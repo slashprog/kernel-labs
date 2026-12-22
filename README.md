@@ -1,5 +1,7 @@
 # KernelLab
 
+Course participants can [set up KernelLab and check lab readiness](GETTING_STARTED.md).
+
 Build Rust modules against Linux 7.4 in a persistent Ubuntu 26.04
 workspace. Boot a matching disposable QEMU guest to test them.
 **Run module commands only in QEMU.** The workspace kernel and host
