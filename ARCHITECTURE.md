@@ -35,7 +35,17 @@ workspaces under `~/KernelLab/.editor` and adds participant crate roots
 to a separate copy of Kbuild's Rust project using the sample's dependencies
 and configuration. The original build metadata stays intact.
 
-Tasks run as the Lima user with separate process arguments. Saved projects
+On Windows, [vscode.ps1](vscode.ps1) checks the registered WSL2 import
+and [stages the runtime](vscode/wsl.sh) as student via the existing
+workspace checks. Native Remote WSL uses the distro default account.
+First launch changes a quiet root-default import to student and checks
+the effective account before opening the remote workspace. This may
+restart only KernelLab74. No SSH service is involved. Windows ARM64 is
+experimental and untested.
+
+Tasks run as the Lima user or WSL student with separate process arguments.
+WSL tasks set `KERNELLAB_WSL=1` so Day 0 checks installed pins without sudo.
+Saved projects
 under `~/KernelLab/labs` are copied to a temporary build directory.
 Only a successful single-module build reaches the existing release and
 digest checks in the reload path. The QEMU terminal uses the same serial

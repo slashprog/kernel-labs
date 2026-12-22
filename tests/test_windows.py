@@ -35,6 +35,10 @@ if "--import" in args:
     assert tarfile.is_tarfile(args[3])
 elif "wslpath" in args:
     print("/mnt/c/module with spaces")
+elif "id" in args:
+    print(os.getenv("ACCOUNT", "student"))
+elif "ps" in args:
+    print("make")
 elif "student" in args:
     sys.exit(int(os.environ.get("RETURN_CODE", 0)))
 """)
@@ -43,6 +47,46 @@ elif "student" in args:
     def invoke(self, *args):
         return subprocess.run(["pwsh", "-NoProfile", "-File", ROOT / "lab.ps1", *args],
                               env=self.env, capture_output=True, text=True)
+
+    def editor(self, *args):
+        checkout = self.home / "course files"
+        checkout.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / "vscode.ps1", checkout / "vscode.ps1")
+        shutil.copy(self.home / "wsl.exe", self.home / "code.cmd")
+        wrapper = checkout / "test.ps1"
+        wrapper.write_text("""
+function Get-ChildItem { 'registration' }
+function Get-ItemProperty { process {
+    [pscustomobject]@{DistributionName='KernelLab74'; Version=2
+        BasePath=(Join-Path $env:LOCALAPPDATA 'KernelLab74/Ubuntu')}
+} }
+& "$PSScriptRoot/vscode.ps1" @args
+exit $LASTEXITCODE
+""")
+        return subprocess.run(["pwsh", "-NoProfile", "-File", wrapper, *args],
+                              env=self.env, capture_output=True, text=True)
+
+    def test_editor_launch(self):
+        result = self.editor()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertIn(str(self.home / "course files"), calls[0])
+        self.assertEqual(calls[0][-3:], ["vscode/wsl.sh", "x86_64", "debug"])
+        self.assertIn(["--install-extension", "ms-vscode-remote.remote-wsl"], calls)
+        self.assertEqual(calls[-1], ["--new-window", "--file-uri",
+            "vscode-remote://wsl+KernelLab74/home/student/KernelLab/.editor/KernelLab-debug.code-workspace"])
+
+    def test_editor_refuses_busy_root_and_failed_prepare(self):
+        self.assertNotEqual(self.editor("invalid").returncode, 0)
+        self.assertFalse(self.calls.exists())
+        self.env["ACCOUNT"] = "root"
+        self.assertNotEqual(self.editor("minimal").returncode, 0)
+        self.env.update(RETURN_CODE="5", PROCESSOR_ARCHITEW6432="ARM64")
+        self.assertNotEqual(self.editor("standard").returncode, 0)
+        calls = self.calls.read_text()
+        self.assertIn("aarch64", calls)
+        self.assertNotIn("--manage", calls)
+        self.assertNotIn("--new-window", calls)
 
     def test_reject_corrupt_import(self):
         self.archive.write_bytes(b"broken")

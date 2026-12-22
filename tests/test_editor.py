@@ -63,3 +63,21 @@ class EditorTests(unittest.TestCase):
         self.assertTrue((project / "saved.ko").exists())
         with self.assertRaises(SystemExit):
             editor.module_task("clean", "debug", self.lab)
+
+    @patch.dict("os.environ", {}, clear=True)
+    @patch("os.geteuid", return_value=1000)
+    @patch("os.access", return_value=True)
+    def test_prepare_native_image_and_preserve_settings(self, *_):
+        tree = self.lab / "build/debug"
+        for arch, image in (("x86_64", "arch/x86/boot/bzImage"), ("aarch64", "arch/arm64/boot/Image")):
+            with patch("platform.machine", return_value=arch), patch.object(editor, "index"):
+                with self.assertRaisesRegex(SystemExit, "Prepare the profile"):
+                    editor.main("prepare", "debug")
+                for file in (image, "Module.symvers", "samples/rust/rust_minimal.ko"):
+                    (tree / file).parent.mkdir(parents=True, exist_ok=True)
+                    (tree / file).write_text("fixture")
+                editor.main("prepare", "debug")
+                path = self.tools / "KernelLab-debug.code-workspace"
+                path.write_text('// participant settings\n{}')
+                editor.main("prepare", "debug")
+                self.assertEqual(path.read_text(), '// participant settings\n{}')

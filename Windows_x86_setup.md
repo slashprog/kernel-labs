@@ -3,6 +3,10 @@
 Use this checklist on Windows 11 x64. See the
 [tested configuration and results](WINDOWS.md#validation-so-far).
 
+After Day 0, you can [open VS Code](VSCODE_SETUP.md#windows-x86_64)
+with `.\vscode.ps1`. Finish builds and close lab sessions before first
+launch. The editor uses the existing WSL2 import and its student account.
+
 Use regular 64-bit PowerShell 5.1 or 7 unless a step explicitly calls for
 administrator access. **Run insmod and rmmod only at the QEMU prompt.**
 WSL2 is the build workspace and shares its kernel across distributions.

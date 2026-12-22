@@ -6,6 +6,9 @@ builds, QEMU boots and live reload have not been validated on this
 hardware. See [Windows validation status](WINDOWS.md#validation-so-far)
 for the scope of earlier tests.
 
+The [optional WSL editor](VSCODE_SETUP.md#windows-arm64) is also
+experimental and untested. Verify native ARM64 tools before a pilot.
+
 Use a regular, native ARM64 PowerShell session unless a step explicitly calls for
 administrator access. **Run insmod and rmmod only at the QEMU prompt.**
 WSL2 is the build workspace and shares its kernel across distributions.

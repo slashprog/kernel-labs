@@ -89,6 +89,14 @@ and `exit`. The launcher converts Windows project paths and copies
 the project to a temporary Linux build directory. It keeps the compiler,
 kernel source and profile builds inside WSL's Linux filesystem.
 
+## Optional VS Code development
+
+After Day 0 follow [the Windows editor guide](VSCODE_SETUP.md#windows-x86_64).
+First launch may stop KernelLab74 when switching its default account from
+root to student. Finish builds and close sessions first. Existing CLI
+commands select their own accounts. Windows ARM64 remains experimental
+and untested.
+
 ## Workspace management
 
 If APT reports that an InRelease file is `not valid yet`, check Windows

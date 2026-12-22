@@ -14,9 +14,12 @@ time for two kernel builds and two rustdoc builds. The Apple Silicon
 offline release includes both prepared trees and documentation.
 Load experimental modules only in the disposable QEMU guest.
 
-For Apple Silicon cohorts, [prepare VS Code](VSCODE_SETUP.md) before
+For Apple Silicon and Windows x64 cohorts, [prepare VS Code](VSCODE_SETUP.md) before
 class and test a reload using the instructor verifier. Keep the terminal
-workflow available. Have participants back up projects stored inside Lima.
+workflow available. Have participants back up projects stored inside Lima
+or KernelLab74. On Windows, finish builds and close lab sessions before
+first launch. Check Workspace Trust per profile and run the instructor
+verifier without competing guests. Windows ARM64 is experimental and untested.
 
 ## Interpret the report
 

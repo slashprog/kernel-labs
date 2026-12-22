@@ -1,10 +1,13 @@
-"""Run after preparing the workspace. Execute in Lima, with no guest open."""
+"""Run in Lima or KernelLab74 after preparing the workspace, with no guest open."""
 import json
 import os
 from pathlib import Path
 import select
+import signal
 import shutil
 import subprocess
+import sys
+import tempfile
 import time
 import uuid
 
@@ -12,19 +15,23 @@ LAB = Path.home() / "KernelLab"
 EDITOR = LAB / ".editor"
 
 
-def verify(profile):
+def verify(profile, navigation=False):
     name = "klcheck_" + uuid.uuid4().hex[:12]
     project = LAB / "labs" / name
     workspace = EDITOR / f"KernelLab-{profile}.code-workspace"
     tasks = json.loads(workspace.read_text())["tasks"]["tasks"]
 
-    def task(action, expect_failure=False):
+    def task(action, expect_failure=False, env=None):
         entry = next(t for t in tasks if t["args"][1] == action)
+        if (entry["command"] != "python3" or
+                entry["args"][:3] != [str(EDITOR / "vscode/editor.py"), action, profile] or
+                entry["options"]["cwd"] != str(LAB / "labs")):
+            raise RuntimeError("Expected the generated KernelLab task", action)
         values = {"${input:module}": name, "${fileDirname}": str(project)}
         cmd = [entry["command"], *(values.get(a, a) for a in entry["args"])]
         cwd = entry["options"]["cwd"]
         if action == "boot":
-            return subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE,
+            return subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.PIPE, start_new_session=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         result = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=180)
         if bool(result.returncode) != expect_failure:
@@ -52,7 +59,16 @@ def verify(profile):
     source = project / (name + ".rs")
     try:
         task("new", True)
+        if navigation:
+            subprocess.run(["python3", Path(__file__).with_name("navigation.py"), workspace, source],
+                           timeout=120, check=True)
         task("build")
+        other = "standard" if profile == "debug" else "debug"
+        output_dir = EDITOR / profile / "modules" / name
+        mismatch = subprocess.run(["python3", EDITOR / "reload.py", other, output_dir, ""],
+                                  capture_output=True, timeout=15)
+        if not mismatch.returncode or b"does not match" not in mismatch.stderr:
+            raise RuntimeError("Wrong-profile module not rejected")
         guest = task("boot")
         try:
             until(f"qemu-7.4.0-{profile} #".encode())
@@ -67,7 +83,7 @@ def verify(profile):
                 raise RuntimeError("Expected a Rust compiler diagnostic")
             send("cat /tmp/session; lsmod; rmmod " + name)
             output = until(b"Goodbye from KernelLab!")
-            if b"survived" not in output or name.encode() not in output:
+            if b"survived" not in output or b"\n" + name.encode() + b" " not in output:
                 raise RuntimeError("Lost guest state")
         finally:
             if guest.poll() is None:
@@ -79,9 +95,30 @@ def verify(profile):
         source.write_text(source.read_text().split('compile_error!')[0])
         if b"Reload channel unavailable" not in task("reload", True).stderr:
             raise RuntimeError("Expected the guest socket to be unavailable")
+        saved = source.read_bytes()
+        # Simulate abrupt loss of only this test's disposable process group.
+        with tempfile.TemporaryDirectory() as tmp:
+            guest = task("boot", env=dict(os.environ, TMPDIR=tmp))
+            try:
+                until(f"qemu-7.4.0-{profile} #".encode())
+            finally:
+                if guest.poll() is None:
+                    os.killpg(guest.pid, signal.SIGKILL)
+                guest.wait(timeout=20)
+        guest = task("boot")
+        try:
+            until(f"qemu-7.4.0-{profile} #".encode())
+            task("reload")
+            until(b"Updated greeting!")
+            send("rmmod " + name)
+            until(b"Goodbye from KernelLab!")
+        finally:
+            if guest.poll() is None:
+                send("exit")
+                guest.wait(timeout=20)
         task("clean")
-        if not source.is_file():
-            raise RuntimeError("Clean removed source")
+        if guest.returncode or source.read_bytes() != saved:
+            raise RuntimeError("Restart or source persistence failed")
         print(profile, "PASS", flush=True)
     finally:
         shutil.rmtree(project)
@@ -89,6 +126,9 @@ def verify(profile):
 
 
 if __name__ == "__main__":
-    for profile in ("minimal", "standard", "debug"):
-        subprocess.run(["python3", EDITOR / "vscode/editor.py", "prepare", profile], check=True)
-        verify(profile)
+    if sys.argv[1:]:
+        verify(sys.argv[1], navigation=True)
+    else:
+        for profile in ("minimal", "standard", "debug"):
+            subprocess.run(["python3", EDITOR / "vscode/editor.py", "prepare", profile], check=True)
+            verify(profile)

@@ -1,6 +1,7 @@
 """KernelLab tasks executed by VS Code's remote extension host in Ubuntu."""
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -119,20 +120,39 @@ def module_task(action, profile, directory):
 
 def main(action, profile, arg=None):
     if profile not in PROFILES or os.geteuid() == 0:
-        sys.exit("Use a KernelLab profile as the Lima user.")
+        sys.exit("Use a KernelLab profile as the non-root development user.")
+    wsl = "WSL_DISTRO_NAME" in os.environ
+    if wsl:
+        import pwd
+        if (os.environ["WSL_DISTRO_NAME"] != "KernelLab74"
+                or pwd.getpwuid(os.geteuid()).pw_name != "student"
+                or LAB.resolve() != Path("/home/student/KernelLab")
+                or LAB.owner() != "student"):
+            sys.exit("Open KernelLab74 as student.")
+        os.environ["KERNELLAB_WSL"] = "1"
     tree = LAB / "build" / profile
-    if not (tree / "arch/arm64/boot/Image").is_file() or not (tree / "Module.symvers").is_file():
-        sys.exit(f"Prepare the profile on the Mac with ./lab.sh {profile}")
+    image = {"x86_64": "arch/x86/boot/bzImage", "aarch64": "arch/arm64/boot/Image"}.get(platform.machine())
+    command = r".\lab.ps1" if wsl else "./lab.sh"
+    if not image or not all((tree / p).is_file() and (tree / p).stat().st_size
+                            for p in (image, "Module.symvers", "samples/rust/rust_minimal.ko")):
+        sys.exit(f"Prepare the profile on the host with {command} {profile}")
     if action == "prepare":
+        if not os.access(ANALYZER, os.X_OK):
+            sys.exit("Missing KernelLab rust-analyzer. Restore the pinned Ubuntu toolchain.")
         LABS.mkdir(exist_ok=True)
         (EDITOR / profile).mkdir(exist_ok=True)
         if not (LABS / "hello_lab").exists():
             create("hello_lab")
         index(profile)
-        write_json(EDITOR / f"KernelLab-{profile}.code-workspace", workspace(profile))
+        path = EDITOR / f"KernelLab-{profile}.code-workspace"
+        if not path.exists():
+            write_json(path, workspace(profile))
     elif action in ("new", "index"):
         if action == "new":
-            create(arg)
+            try:
+                create(arg)
+            except FileExistsError:
+                sys.exit("Module already exists. Open the existing project or choose a new name.")
         index(profile)
     elif action in ("build", "reload", "clean"):
         module_task(action, profile, arg)
@@ -144,6 +164,8 @@ def main(action, profile, arg=None):
     elif action == "log":
         print((tree / "serial.log").read_text())
     elif action == "day0":
+        if not (LAB / "scripts/day0/check.py").is_file():
+            sys.exit(f"Run {command} day0 on the host first.")
         reports = LAB / "reports"
         reports.mkdir(exist_ok=True)
         command = ["python3", str(LAB / "scripts/day0/check.py")]

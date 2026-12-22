@@ -33,3 +33,6 @@ when the final report shows `"status": "pass"`.** Send the JSON file
 from `reports/` to your instructor.
 
 If a step fails, save the first error and check your [platform guide](README.md#choose-your-setup-guide).
+
+Optional after Day 0: [open VS Code](VSCODE_SETUP.md) with
+`.\vscode.ps1` on Windows x64 or `./vscode.sh` on Apple Silicon.
