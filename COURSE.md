@@ -1,15 +1,21 @@
 # Day 0 instructor guide
 
-Before the first session, have participants run `./lab.sh day0` from an
-Linux or Apple Silicon checkout and return the generated JSON. The full run needs
-network access for source builds and a working platform workspace.
-On Windows use `.\lab.ps1 day0` after setup. Reserve time for two local
-kernel builds and two rustdoc builds. Stop interactive guests before running
-readiness checks. No classroom module belongs in the persistent VM kernel.
+Assign the [platform walkthrough](README.md#choose-your-setup-guide)
+for each participant's host. Use the [test checklist](README.md#test-checklist)
+to distinguish a smoke pass from complete readiness. Only Apple Silicon
+and Linux x86_64 have completed hardware validation. Schedule a pilot
+before relying on a pending platform in class.
+
+Have participants close interactive guests, run `./lab.sh day0` on
+Linux or macOS, or `.\lab.ps1 day0` on Windows after setup, and return
+the JSON from that run. Source installations need network access and
+time for two kernel builds and two rustdoc builds. The Apple Silicon
+offline release includes both prepared trees and documentation.
+Load experimental modules only in the disposable QEMU guest.
 
 ## Interpret the report
 
-1. Check `status` before comparing timings. For `fail`, look up
+1. Require exit code zero and `status` of `pass` before comparing timings. For `fail`, look up
    `first_failed_step` and the corresponding line in the matching log.
    The run stops at the first failure. A partial report is not a pass.
 2. Confirm `architecture` matches the guest (x86_64 or aarch64) and the two entries under each of
@@ -21,7 +27,8 @@ readiness checks. No classroom module belongs in the persistent VM kernel.
    guest validates its release, online CPU count and five mounts. It
    excludes compilation, VM startup and initramfs creation.
 4. For Day 4, compare `records` divided by `stress_seconds` on the second
-   debug boot. The fixed-duration test measures how much work fits in a
+   debug boot. Require at least 60 seconds and more than 64 records.
+   The fixed-duration test measures how much work fits in a
    minute. Allow extra time for participants with lower throughput.
    These measurements apply to the virtual lab.
 
@@ -34,13 +41,13 @@ readiness checks. No classroom module belongs in the persistent VM kernel.
   Use the project under the same profile as the kernel you are building.
 - For a guest failure, inspect the last DAY0 STEP marker and serial messages.
   A stuck guest times out after 240 seconds. Fix the cause and rerun
-  `./lab.sh day0`. No VM deletion or reset is required.
+  the same Day 0 command for that platform.
 - A firmware or host policy that disables nested virtualization is
   acceptable when both profiles pass under TCG.
 
 ## Boot Linux 7.4 and test a Rust module
 
-From a prepared KernelLab checkout on Linux or Apple Silicon, run `./lab.sh`.
+Use `./lab.sh` on Linux and macOS. On Windows replace it with `.\lab.ps1`.
 The default is minimal. Choose a profile or run the complete sequence.
 
 ```sh
@@ -51,19 +58,20 @@ The default is minimal. Choose a profile or run the complete sequence.
 
 The last command runs standard, debug and minimal in order, stopping on
 the first error. Each run updates only the selected profile outputs.
-Allow network access for Ubuntu, APT and kernel.org. The script creates
-or starts kernellab74 and checks the Lima YAML before provisioning.
-It transfers the required scripts and package lock. Reserve this VM name
-for the lab. Repeated runs reuse the extracted kernel tree and regenerate
-.config, initramfs.cpio and serial.log.
+The launcher uses Lima on Apple Silicon, rootless Podman on Linux
+and a dedicated WSL2 distribution on Windows. See [architecture](ARCHITECTURE.md)
+for workspace paths and boot images.
 
-1. In Ubuntu, provision.sh installs the versions in packages.lock and
-   records all installed versions in ~/KernelLab/packages.tsv. It verifies
-   the Linux 7.4 archive before extraction. Ubuntu may retire package
-   versions. Preserve a package mirror for offline or long-term use.
-   Transitive dependencies are recorded but not pinned.
-2. build.sh runs make rustavailable with LLVM, starts with allnoconfig,
-   and enables the PL011 console, initramfs, modules and Rust sample.
+1. Source builds use the package versions in `packages.lock` with
+   architecture-specific additions in `provision.sh`. Windows installs
+   packages during setup and checks them on subsequent builds.
+   Provisioning records installed versions in `~/KernelLab/packages.tsv`
+   and checks the Linux 7.4 archive before extraction. Preserve a mirror
+   for long-term use because Ubuntu may retire pinned packages.
+   Offline builds verify the prepared files and skip compilation of the kernel.
+2. For source builds, build.sh runs make rustavailable with LLVM, starts with allnoconfig,
+   and enables the serial console (PL011 on ARM64 or 8250 on x86_64),
+   initramfs, modules and Rust sample.
    Inspect ~/KernelLab/src-7.4/samples/rust/rust_minimal.rs and the generated
    ~/KernelLab/build/<profile>/.config.
 3. smoke.sh packages static BusyBox, /init and rust_minimal.ko and boots
@@ -71,7 +79,7 @@ for the lab. Repeated runs reuse the extracted kernel tree and regenerate
    on duplicate insertion, the exit message and KERNELLAB PASS. QEMU
    powers down. Never run the embedded module commands in Ubuntu.
 
-To repeat only the debug guest test from macOS while Lima is running, use
+To repeat only the debug guest test from a macOS source setup while Lima is running, use
 
 ```sh
 limactl shell --workdir=/ kernellab74 bash -c 'bash ~/KernelLab/scripts/smoke.sh debug'
@@ -115,7 +123,7 @@ Apple M4 Pro, macOS 27.2.1, Lima 2.3.0, Ubuntu 26.04.1 ARM64,
 QEMU 10.2.1, Clang 21.1.8, rustc 1.93.1 and bindgen 0.72.1.
 This was a repeat run on the existing workspace. Both fresh QEMU boots
 per profile used TCG, 2 vCPUs and 1 GiB RAM. The VM did not expose
-/dev/kvm, so successful KVM acceleration remains unverified.
+/dev/kvm, so KVM remains unverified on this Mac.
 
 | Release | First boot | Second boot | External module |
 | --- | ---: | ---: | --- |
@@ -134,6 +142,10 @@ Run `python3 -m unittest discover -s tests` from the repository root with
 Python 3.10 or newer for the host-side failure fixtures. They simulate
 provisioning failure, wrong release, guest panic and an abbreviated stress
 test. The real guest checks run via `./lab.sh day0`.
+
+The [Omarchy run](LINUX.md#linux-x86_64-validation) also passed both
+Day 0 profiles on KVM. Compare timings only with the accelerator,
+architecture and profile recorded.
 
 ## Offline classroom preparation
 

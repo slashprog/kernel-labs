@@ -9,6 +9,10 @@ Use regular 64-bit PowerShell 5.1 or 7 unless a step explicitly calls for
 administrator access. **Run insmod and rmmod only at the QEMU prompt.**
 WSL2 is the build workspace and shares its kernel across distributions.
 
+Run each step separately. Stop on unexpected errors. Close interactive
+guests before Day 0 or a full build. See the [common test checklist](README.md#test-checklist)
+for pass criteria and what to save if a check fails.
+
 ## 1. Clone the repository and check prerequisites
 
 Install Git for Windows and sign in with an account that can access the
@@ -20,17 +24,22 @@ Set-Location $HOME
 git clone https://github.com/slashprog/kernel-labs.git
 Set-Location .\kernel-labs
 git rev-parse --short HEAD
-$env:PROCESSOR_ARCHITECTURE
+$nativeArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+$nativeArch
 Get-PSDrive -PSProvider FileSystem
 $env:LOCALAPPDATA
 wsl.exe --version
 ```
 
 For an existing clone, use `Set-Location "$HOME\kernel-labs"` and
-`git pull --ff-only` on `main` instead of cloning again. Expect `AMD64`
-on both Intel and AMD x64 processors. Enable hardware virtualization
-and allow at least 40 GB free on the drive containing `LOCALAPPDATA`.
+`git pull --ff-only` on `main` instead of cloning again. Proceed only if the check
+prints `AMD64` (Intel or AMD x64).
+
+Enable hardware virtualization and allow at least 40 GB free on the drive
+containing `LOCALAPPDATA`.
 The first build needs internet access to GitHub, Ubuntu and kernel.org.
+Use current WSL2. The launcher relies on Windows drive mounts and
+`wsl.exe --cd` to reach your checkout and temporary project.
 
 If WSL is absent, run only this step in **administrator PowerShell**.
 
@@ -49,19 +58,30 @@ for installation and version checks.
 Set-Location "$HOME\kernel-labs"
 wsl.exe --version
 wsl.exe --list --verbose
+```
+
+If an unrelated distribution already uses `KernelLab74`, stop here.
+Reserve this name and `$env:LOCALAPPDATA\KernelLab74` for the lab.
+Setup checks the pinned Ubuntu Base 26.04.1 archive digest, imports
+Ubuntu into WSL2 and installs the toolchain. Allow setup to finish
+successfully before running the checks below.
+
+```powershell
 .\lab.ps1 setup
+```
+
+Check the WSL version, Ubuntu architecture and toolchain.
+
+```powershell
 wsl.exe --list --verbose
 wsl.exe -d KernelLab74 -u student --exec uname -m
+wsl.exe -d KernelLab74 -u student --exec dpkg --print-architecture
 wsl.exe -d KernelLab74 -u student --exec rustc --version
 wsl.exe -d KernelLab74 -u student --exec qemu-system-x86_64 --version
 ```
 
-Check the first list before setup. If an unrelated distribution already
-uses `KernelLab74`, stop and preserve it. Setup verifies the Ubuntu Base
-26.04.1 amd64 archive against its pinned SHA-256 digest, imports it
-under `$env:LOCALAPPDATA\KernelLab74` and installs the build tools.
-Confirm that `KernelLab74` shows version **2**, the architecture is
-`x86_64`, and both version commands succeed.
+Confirm `KernelLab74` shows version **2**, `uname` prints `x86_64`,
+dpkg prints `amd64` and both tools print their versions.
 
 If PowerShell blocks the script, follow your organization's approved
 script execution process. If package installation fails after import,
@@ -85,10 +105,16 @@ when WSL lacks usable KVM access. It can take longer than `kvm`.
 ```powershell
 .\lab.ps1 day0
 $LASTEXITCODE
-$report = Get-ChildItem .\reports\day0-*.json |
-    Sort-Object LastWriteTime -Descending |
-    Select-Object -First 1
-$report.FullName
+```
+
+Check for exit code `0`. The launcher prints the JSON and log paths
+using WSL notation. Copy just the JSON filename from this run, including
+`.json`. If no report was created, troubleshoot setup and the launcher
+first. Do not substitute a report from an earlier run.
+
+```powershell
+$name = Read-Host 'Day 0 JSON filename'
+$report = Get-Item -LiteralPath (Join-Path .\reports $name) -ErrorAction Stop
 $result = Get-Content -Raw -LiteralPath $report.FullName | ConvertFrom-Json
 $result | Format-List status, architecture, first_failed_step
 $result.profiles.standard
@@ -97,8 +123,9 @@ $result.profiles.debug
 
 Confirm that the file matches the path printed by this run. Expect
 `pass`, `x86_64` and an empty `first_failed_step`. Look for two cold boots
-per profile and a 60-second telemetry run on debug. If Day 0 fails,
-keep its JSON and matching `.log` from `reports` along with the first
+per profile. Record `acceleration` for each boot. The second debug boot
+must show `stress_seconds` of at least 60 and `records` above 64.
+If Day 0 fails, keep its JSON and matching `.log` from `reports` along with the first
 error and WSL version output. Resolve the failure before continuing.
 
 ```powershell
@@ -123,11 +150,15 @@ Set-Location "$HOME\kernel-labs"
 these Linux commands. Leave the guest running.
 
 ```sh
+uname -m
 uname -r
+grep -c '^processor' /proc/cpuinfo
 insmod /modules/hello_lab.ko
 lsmod
 echo alive > /tmp/session
 ```
+
+Expect `x86_64`, `7.4.0-debug`, a count of `2` and a loaded `hello_lab`.
 
 **PowerShell window 2** — make a temporary copy on Windows to keep
 the tracked example unchanged. Keep this window open for the next test.
@@ -199,7 +230,8 @@ exit code. The temporary project remains at `$project` for inspection.
 
 ## 7. Stop and resume the workspace
 
-After all builds and guests have exited, stop only the course distro.
+After all builds and guests have exited, close other sessions in
+`KernelLab74` and stop only the course distro.
 
 ```powershell
 wsl.exe --terminate KernelLab74

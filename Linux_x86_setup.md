@@ -7,10 +7,14 @@ Run host commands as your regular user on the Linux machine, locally or
 in an interactive SSH session. **Run insmod and rmmod only at the QEMU
 guest prompt.** The Podman container shares the host kernel.
 
+Run each step separately. Stop on unexpected errors. Close interactive
+guests before Day 0 or a full build. See the [common test checklist](README.md#test-checklist)
+for pass criteria and what to save if a check fails.
+
 ## 1. Clone and check the host
 
-Git, Podman with crun, Python 3 and access to the private GitHub repo
-were already available. No host package installation was needed.
+Use Bash, Git, rootless Podman with crun and access to the private
+GitHub repository. Python 3.10+ is optional for the host unit tests.
 
 ```bash
 cd "$HOME"
@@ -21,9 +25,11 @@ uname -m
 nproc
 free -h
 podman --version
+podman ps -a --filter name=kernellab74
+podman volume ls --filter name=kernellab74-work
 podman info --format '{{.Host.Security.Rootless}}'
 df -h "$(podman info --format '{{.Store.GraphRoot}}')"
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
   echo "KVM device accessible"
 else
   echo "Expect QEMU software emulation (TCG)"
@@ -35,40 +41,40 @@ for the workspace and preferably 16 GB RAM. Downloads require access to
 GitHub, Docker Hub, Ubuntu mirrors and kernel.org.
 
 For an existing clone, use `cd ~/kernel-labs && git pull --ff-only` on
-`main` instead of cloning again. The original tests used the
-`phase3-platforms` branch and pulled fixes between runs. To reproduce the
-merged revision in a fresh clone, optionally run the following before
-continuing.
-
-```bash
-git switch --detach 019c2e411f1cee81a6271356e90de23d41ae5909
-```
+`main` instead of cloning again.
 
 ## 2. Provision Ubuntu and boot minimal
 
+Check the container and volume lists above. Stop if `kernellab74` or
+`kernellab74-work` belongs to another project. The launcher reuses
+the named volume. Run it as your regular user without sudo.
+
 ```bash
 ./lab.sh minimal
+```
+
+After the smoke test passes, inspect the workspace.
+
+```bash
 podman ps -a --filter name=kernellab74
 podman volume inspect kernellab74-work
 ```
 
 The first run creates and starts `kernellab74`, installs the toolchain,
 builds the kernel and initramfs, and boots QEMU. The persistent volume
-`kernellab74-work` holds `/root/KernelLab`. The original development
-run created the container manually with this command **before** running
-the launcher. Skip this block when following the guide. The merged
-[workspace launcher](workspace.sh) handles creation and preserves
-supplementary groups for KVM access.
+`kernellab74-work` holds `/root/KernelLab`. The [launcher](workspace.sh) passes
+through accessible KVM devices and preserves supplementary groups.
+Check the native toolchain and boot image after a successful build.
 
 ```bash
-podman run -d --name kernellab74 --label org.kernel-lab.workspace=74 \
-  --device /dev/kvm --cap-drop=SYS_MODULE \
-  -v kernellab74-work:/root/KernelLab \
-  docker.io/library/ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd \
-  sleep infinity
+podman exec kernellab74 dpkg --print-architecture
+podman exec kernellab74 rustc --version
+podman exec kernellab74 qemu-system-x86_64 --version
+podman exec kernellab74 ls -lh /root/KernelLab/build/minimal/arch/x86/boot/bzImage
 ```
 
-Look for `KernelLab accelerator: kvm`, `7.4.0-minimal`, `Duplicate load rejected`
+Expect `amd64` and a nonempty `bzImage`. In the smoke test output,
+look for `KernelLab accelerator: kvm` or `KernelLab accelerator: tcg`, `7.4.0-minimal`, `Duplicate load rejected`
 and `KERNELLAB PASS`. The duplicate-load error is intentional. The guest
 must unload the Rust sample and power off.
 
@@ -83,22 +89,28 @@ Expect `KernelLab accelerator: tcg` and `KERNELLAB PASS`.
 
 ## 3. Run Day 0 and verify all three profiles
 
+Close interactive guests first. Run the checks from the host checkout.
+
 ```bash
 ./lab.sh day0
-ls -lt reports/
-python3 -m json.tool "$(ls -t reports/day0-*.json | head -n 1)"
-./lab.sh all
-python3 -m unittest discover -s tests
+echo "$?"
 ```
 
-- Day 0 prints the paths to its JSON report and build/serial log.
-  Check for `"status": "pass"` and `"first_failed_step": null`.
-  Standard and debug each completed two KVM cold boots. Debug processed
-  14,939,302 telemetry records in 60 seconds on this machine. Counts vary.
-- `all` printed `KERNELLAB PASS` three times, once each for standard,
-  debug and minimal. Each guest tested Rust module load and unload.
-- Nine Python tests passed on Linux. Four Windows-specific tests skipped
-  because PowerShell was unavailable there.
+Expect exit code `0`. Read the JSON printed by this run. Check for
+`status` of `pass`, `architecture` of `x86_64` and `first_failed_step`
+of `null`. Standard and debug should each show two cold boots. Record
+`acceleration` for each boot. The second debug boot must report at least
+60 seconds (`stress_seconds`) and more than 64 records (`records`). On failure keep the JSON
+and matching log under `reports/`. Fix the first failure before continuing.
+
+```bash
+./lab.sh all
+```
+
+Expect three `KERNELLAB PASS` lines, one each for standard, debug and
+minimal. To run the optional host tests with Python 3.10+ use
+`python3 -m unittest discover -s tests`. Windows launcher tests can
+skip when PowerShell or the Ubuntu Base test archive is unavailable.
 
 ## 4. Test a live edit and a failed build on minimal
 
@@ -115,6 +127,9 @@ cd ~/kernel-labs
 **Terminal 1, QEMU guest** — wait for `qemu-7.4.0-minimal #`.
 
 ```sh
+uname -m
+uname -r
+grep -c '^processor' /proc/cpuinfo
 insmod /modules/hello_lab.ko
 echo alive > /tmp/session
 lsmod
@@ -170,9 +185,14 @@ exit
 **Terminal 1, QEMU guest** — wait for `qemu-7.4.0-debug #`.
 
 ```sh
+uname -m
+uname -r
+grep -c '^processor' /proc/cpuinfo
 insmod /modules/hello_lab.ko
 echo alive > /tmp/session
 ```
+
+Expect `x86_64`, `7.4.0-debug` and a count of `2`.
 
 **Terminal 2, Linux host**
 
@@ -205,16 +225,40 @@ Expect `Start ./lab.sh shell debug first` and a nonzero status.
 
 ## 6. Stop the workspace and keep the builds
 
-After all guests and builds have finished, run on the Linux host
+After all guests and builds have finished, run these on the Linux host.
 
 ```bash
 podman top kernellab74 args
-podman stop -t 3 kernellab74
+podman stop kernellab74
 podman inspect --format '{{.State.Status}}' kernellab74
 podman volume exists kernellab74-work && echo "Build volume preserved"
 ```
 
-The test container's idle `sleep infinity` process required Podman's
-forced stop after the timeout. The final state was `exited` and the volume
-remained available. Run `./lab.sh shell debug examples/hello_lab` to
-restart the workspace and boot a fresh guest.
+Expect `exited` and `Build volume preserved`. Run
+`./lab.sh shell debug examples/hello_lab` to start a fresh guest.
+
+## Historical Omarchy run
+
+The [validation results](LINUX.md#linux-x86_64-validation) describe
+the original run. The following commands are for historical reference
+only. Skip them for a normal installation.
+
+Testing used `phase3-platforms` and pulled fixes between runs.
+This command selects the merged revision in a separate fresh clone.
+
+```bash
+git switch --detach 019c2e411f1cee81a6271356e90de23d41ae5909
+```
+
+The original development run created the container manually with this command **before** running
+the launcher. Skip this block when following the guide. The merged
+[workspace launcher](workspace.sh) handles creation and preserves
+supplementary groups for KVM access.
+
+```bash
+podman run -d --name kernellab74 --label org.kernel-lab.workspace=74 \
+  --device /dev/kvm --cap-drop=SYS_MODULE \
+  -v kernellab74-work:/root/KernelLab \
+  docker.io/library/ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd \
+  sleep infinity
+```

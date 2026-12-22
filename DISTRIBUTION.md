@@ -2,6 +2,10 @@
 
 ## Supported target
 
+See the [Apple Silicon walkthrough](macOS_ARM64_setup.md) for participant
+installation and testing. Linux and Windows use source builds, including
+on ARM64. The Lima release is specific to macOS.
+
 Release v0.2.0 targets Apple Silicon, Lima VZ, Ubuntu 26.04 ARM64 and
 Linux 7.4. The release is a directory of separately downloadable assets.
 Keep the files together. Installation uses macOS Bash, Git, shasum, tar

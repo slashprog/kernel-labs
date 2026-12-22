@@ -5,19 +5,47 @@ workspace. Boot a matching disposable QEMU guest to test them.
 **Run module commands only in QEMU.** The workspace kernel and host
 kernel must stay free of experimental modules.
 
-| Host | Workspace | Guest | Start here |
-| --- | --- | --- | --- |
-| Linux x86_64 | Rootless Podman | x86_64 PC | [Quick start](LINUX.md) or [step-by-step setup and testing](Linux_x86_setup.md) |
-| Windows x86_64 | WSL2 | x86_64 PC | [Quick start](WINDOWS.md) or [step-by-step setup and testing](Windows_x86_setup.md) |
-| macOS Apple Silicon | Lima VZ | ARM64 virt | [Offline](#install-the-prebuilt-course-offline) · [Source](#first-run-from-source) · [Step-by-step setup and testing](macOS_ARM64_setup.md) |
-| Linux ARM64 | Rootless Podman | ARM64 virt | [ARM64 notes](LINUX.md#arm64) or [Raspberry Pi 5 setup and testing](Linux_ARM64_setup.md) (validation pending) |
-| Windows ARM64 | WSL2 | ARM64 virt | [Quick start](WINDOWS.md) or [Snapdragon setup and testing](Windows_ARM64_setup.md) (experimental, untested) |
+## Choose your setup guide
 
-Intel Macs are outside the supported targets. The offline release below
-is for Apple Silicon only. Linux and Windows currently build from source.
-The detailed Mac examples use Lima. On Linux, use the same `./lab.sh`
-profile and module commands. On Windows, use `.\lab.ps1` after setup.
-See the platform guides for workspace management.
+| Host and walkthrough | Ubuntu workspace | QEMU guest | Hardware validation |
+| --- | --- | --- | --- |
+| [macOS Apple Silicon](macOS_ARM64_setup.md) | Lima VZ | ARM64 virt | Passed on M4 Pro with TCG |
+| [Linux x86_64](Linux_x86_setup.md) | Rootless Podman | x86_64 PC | Passed on Omarchy with KVM, minimal also passed with TCG |
+| [Linux ARM64](Linux_ARM64_setup.md) | Rootless Podman | ARM64 virt | Raspberry Pi 5 validation pending |
+| [Windows x86_64](Windows_x86_setup.md) | WSL2 | x86_64 PC | Windows validation pending |
+| [Windows ARM64](Windows_ARM64_setup.md) | WSL2 | ARM64 virt | Snapdragon is experimental and untested |
+
+Apple Silicon supports [offline installation](#install-the-prebuilt-course-offline)
+and [source builds](#first-run-from-source). Intel Macs are outside the
+supported targets. [Linux](LINUX.md) and [Windows](WINDOWS.md) use source
+builds. Each walkthrough covers prerequisites, testing, live reload and
+workspace shutdown. The detailed Lima examples below apply to macOS.
+
+## Test checklist
+
+Start in the platform checkout. Windows users run `.\lab.ps1 setup` once
+before this sequence. Run one step at a time and close interactive
+guests before rebuilding. All platforms install the compiler and QEMU
+in Ubuntu. Only the guest runs experimental modules.
+
+| Check | Linux or macOS | Windows PowerShell | What to verify |
+| --- | --- | --- | --- |
+| Minimal smoke test | `./lab.sh minimal` | `.\lab.ps1 minimal` | Duplicate load rejected, one `KERNELLAB PASS` and poweroff |
+| [Day 0](#day-0-readiness) | `./lab.sh day0` | `.\lab.ps1 day0` | Exit code 0 and a passing JSON report from this run |
+| All smoke tests | `./lab.sh all` | `.\lab.ps1 all` | Three passes in order, standard, debug and minimal |
+| Interactive guest | `./lab.sh shell debug examples/hello_lab` | `.\lab.ps1 shell debug examples\hello_lab` | Wait for `qemu-7.4.0-debug #` and leave it open |
+| Second host terminal | `./lab.sh reload debug examples/hello_lab` | `.\lab.ps1 reload debug examples\hello_lab` | Verify the module with `lsmod` in QEMU |
+
+Follow your walkthrough for the edit and failure tests. A successful
+reload preserves the guest session. A deliberate compiler error should
+leave the previous module loaded. Unload it in QEMU, type `exit` and
+confirm a subsequent reload fails with no guest. Use the same profile
+and checkout in both terminals.
+
+Keep the Git revision, host and workspace versions, and the current
+Day 0 JSON and matching log. If a run fails, save the first error and
+inspect the log for local paths before sharing. See [instructor checks](COURSE.md#interpret-the-report).
+A smoke pass alone does not establish Day 0 readiness.
 
 ## Install the prebuilt course offline
 
@@ -131,17 +159,19 @@ run exits with status zero and leaves the development VM running.
 
 ## Day 0 readiness
 
-Close interactive guests and run this in the prepared checkout on Linux
-or macOS. On Windows, run `.\lab.ps1 day0`. Allow several minutes for kernel
-builds, local documentation and a mandatory 60-second measurement.
+Close interactive guests. On Windows, run `.\lab.ps1 day0` after setup. Allow time
+for source builds, documentation and a mandatory 60-second measurement.
+On Linux or macOS, run the following from the checkout.
 
 ```bash
 ./lab.sh day0
 ```
 
-The launcher provisions Ubuntu, builds **standard and debug**, checks
-Rust availability and external module metadata, generates the editor
-project and opens the local kernel docs. Each profile boots twice in
+Source installs build **standard and debug** and generate editor
+projects and local documentation. Offline installs verify the prepared
+trees and use the included projects and documentation. Both paths
+check Rust availability, external module metadata, the editor projects
+and the local kernel docs. Each profile boots twice in
 separate QEMU processes. Each boot verifies the release, two CPUs,
 devtmpfs, procfs, sysfs, debugfs and tracefs. It builds the external
 `hello_lab` sample once per profile and tests insertion, kernel messages
@@ -226,7 +256,7 @@ from a second terminal.
 
 ## Boot an interactive QEMU shell
 
-Choose one command in a Mac terminal.
+Choose one command on Linux or macOS. On Windows substitute `.\lab.ps1` for `./lab.sh`.
 
 ```bash
 ./lab.sh shell minimal
@@ -234,11 +264,12 @@ Choose one command in a Mac terminal.
 ./lab.sh shell debug
 ```
 
-The default for `./lab.sh shell` is minimal. Lima starts automatically.
-The launcher reuses the profile's kernel Image and sample module when
-both exist. If either is missing it provisions Ubuntu and builds the
-profile. After kernel changes, run the corresponding automated command
-such as `./lab.sh debug` to force a rebuild before opening the shell.
+The default for `./lab.sh shell` is minimal. The workspace starts automatically.
+Source installations reuse an existing image and sample when the
+configuration includes VirtIO console support. Otherwise the launcher
+builds the profile. After kernel changes, run the profile smoke test
+before opening the shell. Offline installations verify the prepared
+files and require matching release media to restore missing files.
 
 **Run module commands only at the QEMU prompt**, for example
 `qemu-7.4.0-debug #`. The BusyBox root shell starts in `/modules`.
@@ -255,24 +286,25 @@ dmesg | tail -n 5
 exit
 ```
 
-Typing `exit` powers down QEMU and returns to macOS. Lima stays running.
+Typing `exit` powers down QEMU and returns to the host terminal.
 Interactive sessions have no timeout and preserve the automated serial
-log. Guest files disappear on shutdown or a crash. Keep source on the Mac or in Ubuntu.
+log. Guest files disappear on shutdown or a crash. Keep source in the host checkout.
 
 ## Reload a module without rebooting
 
-Use two macOS terminals in the KernelLab directory. Choose the same
+Use two host terminals in the KernelLab directory. On Windows,
+substitute `.\lab.ps1` for `./lab.sh`. Choose the same
 profile in both. Live reload works with minimal, standard and debug.
 
 **Terminal 1** starts the guest. Keep the QEMU prompt open. If upgrading
-from an earlier version, close the old guest first. The launcher builds
-a kernel with VirtIO console support the first time it needs one.
+from an earlier version, close the old guest first. Live reload requires
+VirtIO console support, included in the current kernel profiles.
 
 ```bash
 ./lab.sh shell debug
 ```
 
-**Terminal 2** builds the Mac project in Lima and loads it in that
+**Terminal 2** builds the host project in Ubuntu and loads it in that
 running guest. Wait until the QEMU prompt appears before running this.
 
 ```bash
@@ -280,7 +312,7 @@ running guest. Wait until the QEMU prompt appears before running this.
 ```
 
 Edit the greeting in [hello_lab.rs](examples/hello_lab/hello_lab.rs)
-on your Mac, save it and repeat the same reload command. The first run
+on your host, save it and repeat the same reload command. The first run
 loads the module. Subsequent runs unload the old version and insert the
 new one. You can also reload a module you initially loaded by hand.
 
@@ -306,7 +338,7 @@ your project directory. For multiple outputs, specify one filename.
 
 - Run one reload at a time. Only one interactive guest per profile can
   listen for updates. The command targets that profile's running guest.
-- Lima sends the selected module over a dedicated VirtIO serial port.
+- The Ubuntu workspace sends the selected module over a dedicated VirtIO serial port.
   The guest checks the release and SHA-256 digest before unloading.
   The shell stays open and the guest keeps its files and uptime.
 - A compile failure leaves the current module running. If removal fails,
@@ -318,7 +350,7 @@ your project directory. For multiple outputs, specify one filename.
   insertion for custom parameters.
 - A timeout leaves the result uncertain. Check the guest console before
   retrying. A guest panic or a kernel configuration change requires a new
-  guest. Source remains on macOS.
+  guest. Source remains in the host checkout.
 
 ## Develop a Rust module on macOS
 
@@ -430,7 +462,9 @@ Automated tests use only the bundled sample.
 
 ## Manage the development VM
 
-Use these commands after the first run. Each targets only `kernellab74`.
+For [Podman](LINUX.md#manage-the-workspace) and [WSL2](WINDOWS.md#workspace-management),
+use the corresponding workspace commands. The table below targets the
+Mac source VM. Substitute `kernellab74-offline` for the offline VM.
 
 | Task | macOS command |
 | --- | --- |
@@ -467,16 +501,17 @@ tail -n 30 build/standard/serial.log
 
 | Script | What it changes |
 | --- | --- |
-| [lab.sh](lab.sh) | Runs on the Mac. Checks the VM configuration, starts Lima and copies the runtime scripts below plus [packages.lock](packages.lock) into Ubuntu. |
-| [provision.sh](provision.sh) | Installs pinned packages, records installed versions in `packages.tsv`, verifies the archive checksum and extracts missing sources. Run `bash scripts/provision.sh` in Ubuntu to repeat this stage. |
-| [build.sh](build.sh) | Checks Rust availability, regenerates the selected profile's `.config`, validates required settings and compiles the Image and modules. |
-| [smoke.sh](smoke.sh) | Recreates the initramfs, runs a 120-second smoke test, a 240-second Day 0 boot or an interactive shell without a timeout. |
+| [lab.sh](lab.sh) | Dispatches builds, tests and reloads through [workspace.sh](workspace.sh) and copies the scripts and [package lock](packages.lock) into Ubuntu. |
+| [lab.ps1](lab.ps1) | Imports the dedicated WSL2 distro during setup, converts Windows project paths and invokes lab.sh as student. |
+| [provision.sh](provision.sh) | Installs pinned packages on source setups and verifies the kernel archive. WSL2 installs packages during setup. Offline runs check installed versions. |
+| [build.sh](build.sh) | Checks Rust availability, regenerates the selected profile's `.config`, validates required settings and compiles the native image and modules. Offline runs verify the prepared files. |
+| [smoke.sh](smoke.sh) | Recreates the initramfs, limits smoke tests to 120 seconds and each Day 0 boot to 240 seconds. Interactive shells have no timeout. |
 
-[reload.py](reload.py) runs in Lima using Python's standard library.
+[reload.py](reload.py) runs in Ubuntu using Python's standard library.
 [guest-reload.sh](guest-reload.sh) runs only in the interactive initramfs.
 The automated smoke test has no reload port.
 
-Edit automation on the Mac. The next full run replaces the VM's script
+Edit automation in the host checkout. The next full run replaces the workspace script
 copies. Put persistent configuration changes in [build.sh](build.sh)
 because manual edits to the generated `.config` are lost on rebuild.
 
@@ -488,15 +523,16 @@ with `minimal`, `standard` or `debug`.
 ```text
 src-7.4/samples/rust/rust_minimal.rs       Sample source shared by all profiles
 build/<profile>/.config                    Resolved kernel configuration
-build/<profile>/arch/arm64/boot/Image      Bootable kernel
+build/<profile>/arch/arm64/boot/Image      ARM64 kernel
+build/<profile>/arch/x86/boot/bzImage      x86_64 kernel
 build/<profile>/samples/rust/rust_minimal.ko
-build/<profile>/initramfs.cpio             Disposable guest filesystem
-build/<profile>/serial.log                 Most recent guest console output
+build/<profile>/initramfs.cpio             Smoke-test initramfs
+build/<profile>/serial.log                 Most recent smoke-test console output
 ```
 
 Keep participant projects outside the generated build directories.
 QEMU has no persistent disk or network interface. Its crashes leave the
-Ubuntu files intact. The VM has no shared Mac directories, so **deleting
+Ubuntu files intact. The Lima VM has no shared Mac directories, so **deleting
 the Lima VM also deletes work stored only inside it**.
 
 To save a copy of the sample and the debug log on the Mac, run the
@@ -519,11 +555,11 @@ ls -lh "$backup"
 | VM missing or slow to start | Check `limactl list`, the external volume if applicable and free disk space. First boot includes image conversion and Ubuntu initialization. |
 | Package version unavailable | Check network access and [packages.lock](packages.lock). Ubuntu may retire pinned versions. Use a mirror retaining the tested versions for repeatable classroom builds. |
 | Build reports a missing option | Inspect the selected `.config` after dependency resolution. Check parent options in [build.sh](build.sh). |
-| Guest times out or no pass marker appears | Read the selected `serial.log` before rerunning. Rebuild the same profile if its kernel and module are out of sync. |
+| Guest times out or no pass marker appears | For a smoke failure read the selected `serial.log`. For Day 0 use the matching log in `reports/`. Rebuild the same profile if its kernel and module are out of sync. |
 
 ## Validation and further reading
 
-Live reload was tested on all three ARM64 profiles. On standard, an
+Live reload was tested on all three profiles on Apple Silicon. On standard, an
 edited greeting appeared while a guest file in /tmp survived. An
 intentional compilation error left the module running and a failed
 module initialization triggered successful reinsertion of the previous

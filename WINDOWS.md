@@ -1,5 +1,8 @@
 # Windows validation guide
 
+For the full workflow use the [x86_64 walkthrough](Windows_x86_setup.md)
+or the [Snapdragon walkthrough](Windows_ARM64_setup.md).
+
 Windows x86_64 is ready for a first Windows test. Windows ARM64
 (Snapdragon) is experimental and untested. The Windows launcher uses a
 dedicated WSL2 import of Ubuntu Base 26.04.1. There is no dependency on
@@ -29,14 +32,22 @@ rather than a network drive or a Linux filesystem from a dual-boot install.
 ```powershell
 git clone https://github.com/slashprog/kernel-labs.git
 cd kernel-labs
+wsl.exe --list --verbose
+```
+
+Check that `KernelLab74` is available or already belongs to this lab.
+Stop if the name belongs to another distribution.
+
+```powershell
 .\lab.ps1 setup
 wsl.exe --list --verbose
 ```
 
 If your organization restricts script execution, use its approved
-PowerShell signing or execution process. The launcher checks the
+PowerShell signing or execution process. The launcher checks the downloaded
+archive against the digest pinned in lab.ps1. See the
 [Ubuntu Base release hashes](https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/SHA256SUMS)
-against the pinned value in lab.ps1. Setup imports the archive as
+for the published values. Setup imports the archive as
 `KernelLab74` under `%LOCALAPPDATA%\KernelLab74`. It provisions packages
 as root, then runs normal builds and QEMU under the Linux account
 `student`. Other registered distributions are left alone. Verify that
@@ -81,7 +92,7 @@ kernel source and profile builds inside WSL's Linux filesystem.
 ## Workspace management
 
 ```powershell
-wsl.exe -d KernelLab74 -u student --cd ~
+wsl.exe -d KernelLab74 -u student --cd /home/student
 ```
 
 Check `~/KernelLab` there. Type `exit` to return to Windows. Once all

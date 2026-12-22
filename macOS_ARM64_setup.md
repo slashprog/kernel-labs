@@ -6,6 +6,10 @@ Ubuntu, QEMU boots a disposable Linux 7.4 guest with two virtual CPUs.
 **Run insmod and rmmod only at the QEMU prompt.** Keep your Rust sources
 on the Mac so they survive guest crashes.
 
+Run each step separately. Stop on unexpected errors. Close interactive
+guests before Day 0 or a full build. See the [common test checklist](README.md#test-checklist)
+for pass criteria and what to save if a check fails.
+
 ## 1. Check the Mac and Lima
 
 Use a native macOS terminal with Git installed. Allow at least 40 GB
@@ -48,8 +52,9 @@ vm=kernellab74
 ./lab.sh minimal
 ```
 
-For an existing checkout, skip cloning. Run `git pull --ff-only` on
-`main` inside the checkout before running the last two commands.
+For an existing checkout, skip cloning. From the checkout on
+`main`, run `git pull --ff-only`, then `git rev-parse HEAD` and the last
+two commands above.
 The launcher creates or starts the VM, provisions the Rust and LLVM
 toolchain, builds the kernel and initramfs, and runs the smoke test.
 Keep internet access available for package checks on later runs.
@@ -75,12 +80,14 @@ After confirming the digest, verify the files and install.
 shasum -a 256 -c SHA256SUMS && bash install.sh
 ```
 
+For a failed install, see [offline recovery](DISTRIBUTION.md).
 After installation succeeds, switch to the offline checkout. It selects
 the separate offline VM and uses the prebuilt images and module trees.
 
 ```bash
 cd "$HOME/KernelLab-offline"
 vm=kernellab74-offline
+git rev-parse HEAD
 ./lab.sh minimal
 ```
 
@@ -97,15 +104,21 @@ limactl shell --workdir=/ "$vm" uname -m
 limactl shell --workdir=/ "$vm" df -h /
 limactl shell --workdir=/ "$vm" rustc --version
 limactl shell --workdir=/ "$vm" qemu-system-aarch64 --version
+```
+
+Expect `aarch64` inside Ubuntu and working compiler and emulator
+version commands. Close any guest shells before continuing.
+
+```bash
 ./lab.sh day0
+echo "$?"
 ```
 
 The launcher prints the JSON report and build log paths under `reports/`.
-Use the report from this run. If a step fails, save both files and
-check `first_failed_step` before retrying.
+Expect exit code `0`. Use the report from this run. If a step fails,
+save both files and check `first_failed_step` before retrying.
 
-Expect `architecture`
-to be `aarch64`, `status` to be `pass` and `first_failed_step` to be
+Expect `architecture` to be `aarch64`, `status` to be `pass` and `first_failed_step` to be
 `null`. Standard and debug should each have two cold boots. Check
 `acceleration` for each boot and look for at least 60 seconds of
 telemetry and more than 64 records on the second debug boot.
@@ -131,15 +144,13 @@ minimal. Earlier Apple Silicon Day 0 runs used QEMU software emulation
 ```sh
 uname -m
 uname -r
-cat /sys/devices/system/cpu/online
 grep -c '^processor' /proc/cpuinfo
 insmod /modules/hello_lab.ko
 lsmod
 echo alive > /tmp/session
 ```
 
-Expect `aarch64`, `7.4.0-debug`, CPUs `0-1`, a count of `2` and a loaded
-`hello_lab`. Leave this guest running.
+Expect `aarch64`, `7.4.0-debug`, a count of `2` and a loaded `hello_lab`. Leave this guest running.
 
 ## 5. Edit on macOS and reload without rebooting
 

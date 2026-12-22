@@ -9,9 +9,13 @@ Run Bash commands as the same regular user on the Pi. For remote testing,
 open two interactive SSH sessions to the Pi. **Run insmod and rmmod only
 at the QEMU prompt.** The Podman workspace shares the Pi's kernel.
 
+Run each step separately. Stop on unexpected errors. Close interactive
+guests before Day 0 or a full build. See the [common test checklist](README.md#test-checklist)
+for pass criteria and what to save if a check fails.
+
 ## 1. Clone the repository and check the Pi
 
-Use a 64-bit Linux installation with Git, Bash, Python 3 and rootless
+Use a 64-bit Linux installation with Git, Bash and rootless
 Podman with crun. Ensure access to the private repository, Docker Hub,
 Ubuntu mirrors and kernel.org. Use adequate cooling and preferably an
 SSD for Podman storage. The build uses all available CPU cores.
@@ -31,6 +35,8 @@ getconf PAGESIZE
 nproc
 free -h
 podman --version
+podman ps -a --filter name=kernellab74
+podman volume ls --filter name=kernellab74-work
 podman info --format '{{.Host.Security.Rootless}} {{.Host.OCIRuntime.Name}}'
 store=$(podman info --format '{{.Store.GraphRoot}}')
 echo "$store"
@@ -55,6 +61,10 @@ kernel and host page size with your results.
   QEMU actually selects. Leave system-wide device permissions unchanged.
 
 ## 2. Provision Ubuntu and boot minimal
+
+Check the container and volume lists above. Stop if `kernellab74` or
+`kernellab74-work` belongs to another project. The launcher reuses
+the named volume. Run it as your regular user without sudo.
 
 ```bash
 ./lab.sh minimal
@@ -95,32 +105,28 @@ Record that result separately from KVM validation.
 
 ## 3. Run Day 0 and all three profiles
 
+Close interactive guests first. Run the checks from the host checkout.
+
 ```bash
 ./lab.sh day0
+echo "$?"
 ```
 
-Use the JSON and log paths printed at the start of this run. To read
-the newest report in this checkout, run
-
-```bash
-python3 -m json.tool "$(ls -t reports/day0-*.json | head -n 1)"
-```
-
-Check that the report matches the current run. Expect `architecture`
-to be `aarch64`, `status` to be `pass` and `first_failed_step` to be
-`null`. Standard and debug should each have two cold boots. Check
-`acceleration` for each boot and look for at least 60 seconds of
-telemetry and more than 64 records on the second debug boot.
-If a step fails, keep the matching `.log` and JSON before retrying.
+Expect exit code `0`. Read the JSON printed by this run. Check for
+`status` of `pass`, `architecture` of `aarch64` and `first_failed_step`
+of `null`. Standard and debug should each show two cold boots. Record
+`acceleration` for each boot. The second debug boot must report at least
+60 seconds (`stress_seconds`) and more than 64 records (`records`). On failure keep the JSON
+and matching log under `reports/`. Fix the first failure before continuing.
 
 ```bash
 ./lab.sh all
-python3 -m unittest discover -s tests
 ```
 
 Expect three `KERNELLAB PASS` lines, one each for standard, debug and
-minimal. The Python suite should finish with `OK`. Windows launcher
-tests can be skipped if PowerShell is unavailable.
+minimal. To run the optional host tests with Python 3.10+ use
+`python3 -m unittest discover -s tests`. Windows launcher tests can
+skip when PowerShell or the Ubuntu Base test archive is unavailable.
 
 ## 4. Check both guest CPUs and load a Rust module
 
@@ -136,15 +142,13 @@ cd ~/kernel-labs
 ```sh
 uname -m
 uname -r
-cat /sys/devices/system/cpu/online
 grep -c '^processor' /proc/cpuinfo
 insmod /modules/hello_lab.ko
 lsmod
 echo alive > /tmp/session
 ```
 
-Expect `aarch64`, `7.4.0-debug`, CPUs `0-1`, a count of `2` and a loaded
-`hello_lab`. Leave this guest running.
+Expect `aarch64`, `7.4.0-debug`, a count of `2` and a loaded `hello_lab`. Leave this guest running.
 
 ## 5. Edit on the Pi and reload without rebooting
 

@@ -1,5 +1,10 @@
 # Linux hosts
 
+Follow the [x86_64 walkthrough](Linux_x86_setup.md) or the
+[ARM64 walkthrough](Linux_ARM64_setup.md) for prerequisites, checks,
+interactive reload and recovery. Linux x86_64 passed on Omarchy.
+Raspberry Pi 5 hardware testing is pending.
+
 The Linux launcher uses rootless Podman to keep Ubuntu 26.04 packages
 and build files separate from the host distribution. The workspace
 shares the Linux host kernel. Only the disposable QEMU guest loads
@@ -16,11 +21,19 @@ where Podman stores volumes, and preferably 16 GB RAM.
 git clone https://github.com/slashprog/kernel-labs.git
 cd kernel-labs
 podman info --format '{{.Host.Security.Rootless}}'
+podman ps -a --filter name=kernellab74
+podman volume ls --filter name=kernellab74-work
+```
+
+Proceed only if Podman reports rootless mode and neither resource
+belongs to an unrelated project.
+
+```bash
 ./lab.sh minimal
 ./lab.sh day0
 ```
 
-The Podman check should print true. KernelLab creates a container called
+KernelLab creates a container called
 `kernellab74` and a persistent volume called `kernellab74-work`. Reserve
 these names for this lab. The first run downloads a digest-pinned
 multi-architecture Ubuntu image and compiles Linux. Subsequent runs
