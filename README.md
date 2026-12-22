@@ -7,7 +7,7 @@ kernel must stay free of experimental modules.
 
 | Host | Workspace | Guest | Start here |
 | --- | --- | --- | --- |
-| Linux x86_64 | Rootless Podman | x86_64 PC | [Linux setup](LINUX.md) |
+| Linux x86_64 | Rootless Podman | x86_64 PC | [Quick start](LINUX.md) or [step-by-step setup and testing](Linux_x86_setup.md) |
 | Windows x86_64 | WSL2 | x86_64 PC | [Windows setup and first test](WINDOWS.md) |
 | macOS Apple Silicon | Lima VZ | ARM64 virt | [Offline](#install-the-prebuilt-course-offline) or [source](#first-run-from-source) |
 | Linux ARM64 | Rootless Podman | ARM64 virt | [Raspberry Pi 5 validation pending](LINUX.md#arm64) |
