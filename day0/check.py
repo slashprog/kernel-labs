@@ -115,14 +115,14 @@ def boot(profile, number, work, result):
 
 def main():
     try:
-        require(platform.machine() == "aarch64", "expected ARM64 Linux")
+        require(platform.machine() in ("aarch64", "x86_64"), "expected ARM64 or x86_64 Linux")
         progress("provision")
         run("bash", "provision.sh")
         if (LAB / ".prebuilt").exists():
             report["offline_revision"] = (LAB / ".prebuilt").read_text().strip()
         report["toolchain"] = {
             name: subprocess.check_output([name, "--version"], text=True).splitlines()[0]
-            for name in ("rustc", "bindgen", "clang", "qemu-system-aarch64")
+            for name in ("rustc", "bindgen", "clang", "qemu-system-" + platform.machine())
         }
         for profile in ("standard", "debug"):
             boots = report["profiles"][profile] = []

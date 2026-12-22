@@ -5,6 +5,20 @@ case "$profile" in minimal|standard|debug) ;; *) exit 2 ;; esac
 mode=${2:-test}
 case "$mode" in test|shell|day0) ;; *) exit 2 ;; esac
 cd "$HOME/KernelLab/build/$profile"
+case $(uname -m) in
+  x86_64)
+    machine=pc cpu=max serial=ttyS0 transport=virtio-serial-pci
+    image=arch/x86/boot/bzImage
+    console="console=ttyS0,115200 earlyprintk=serial,ttyS0,115200"
+    ;;
+  aarch64)
+    machine=virt cpu=cortex-a72 serial=ttyAMA0 transport=virtio-serial-device
+    image=arch/arm64/boot/Image
+    console="console=ttyAMA0 earlycon=pl011,0x9000000"
+    ;;
+  *) exit 2 ;;
+esac
+emulator=qemu-system-$(uname -m)
 work=$(mktemp -d)
 root=$work/root
 mkdir "$root"
@@ -25,7 +39,7 @@ if [[ $mode == shell ]]; then
     # The current Mac build takes precedence over same-named inbox files.
     cp "$3/out/"*.ko "$root/modules/"
   fi
-  touch "$root/interactive"
+  echo "$serial" > "$root/interactive"
 fi
 if [[ $mode == day0 ]]; then
   cp "$HOME/KernelLab/scripts/day0/guest.sh" "$root/day0"
@@ -63,7 +77,8 @@ if [ -f /interactive ]; then
   echo "KernelLab QEMU guest. Sample: /rust_minimal.ko. Type exit to power down."
   ls -l
   export PS1="qemu-$(uname -r) # "
-  setsid -c sh -i </dev/ttyAMA0 >/dev/ttyAMA0 2>&1 || :
+  tty=/dev/$(cat /interactive)
+  setsid -c sh -i <"$tty" >"$tty" 2>&1 || :
   poweroff -f
   exit 1
 fi
@@ -82,19 +97,19 @@ archive=initramfs.cpio
 if [[ $mode != test ]]; then archive="$work/session.cpio"; fi
 (cd "$root" && find . | cpio -o -H newc --owner=0:0) > "$archive"
 accel=tcg
-cpu=cortex-a72
-if [[ -c /dev/kvm ]] && timeout 8 qemu-system-aarch64 -machine virt,accel=kvm \
+if [[ ${KERNELLAB_ACCEL:-auto} != tcg && -c /dev/kvm ]] &&
+    timeout 8 "$emulator" -machine "$machine,accel=kvm" \
     -cpu host -smp 2 -S -nodefaults -display none -monitor stdio <<<quit >/dev/null 2>&1; then
   accel=kvm
   cpu=host
 fi
 echo "KernelLab accelerator: $accel"
-qemu=(qemu-system-aarch64 -machine "virt,accel=$accel" -cpu "$cpu" -smp 2 -m 1024M
+qemu=("$emulator" -machine "$machine,accel=$accel" -cpu "$cpu" -smp 2 -m 1024M
   -nodefaults -display none -serial stdio -nic none -no-reboot
-  -kernel arch/arm64/boot/Image -initrd "$archive"
-  -append 'console=ttyAMA0 earlycon=pl011,0x9000000 panic=1 rdinit=/init')
+  -kernel "$image" -initrd "$archive"
+  -append "$console panic=1 rdinit=/init")
 if [[ $mode == shell ]]; then
-  "${qemu[@]}" -device virtio-serial-device \
+  "${qemu[@]}" -device "$transport" \
     -chardev socket,id=lab,path=.live/port,server=on,wait=off \
     -device virtserialport,chardev=lab,name=kernellab.reload
   exit

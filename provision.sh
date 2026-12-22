@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$HOME"
 . /etc/os-release
-[[ $ID == ubuntu && $VERSION_ID == 26.04 && $(uname -m) == aarch64 ]]
+[[ $ID == ubuntu && $VERSION_ID == 26.04 && ( $(uname -m) == aarch64 || $(uname -m) == x86_64 ) ]]
 mkdir -p KernelLab
 cd KernelLab
 mapfile -t packages < scripts/packages.lock
@@ -14,8 +14,14 @@ if [[ -f .prebuilt ]]; then
   echo "Using offline release $(cat .prebuilt)"
   exit 0
 fi
-sudo apt-get update
-sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+if [[ $(uname -m) == x86_64 ]]; then
+  packages=("${packages[@]/qemu-system-arm=/qemu-system-x86=}" seabios=1.17.0-1ubuntu1)
+fi
+packages+=(ca-certificates=20261130ubuntu0.26.04.1 kmod=34.2-2ubuntu2 file=1:5.46-5build2)
+admin=()
+if (( EUID != 0 )); then admin=(sudo); fi
+"${admin[@]}" apt-get update
+"${admin[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 dpkg-query -W > packages.tsv
 archive=linux-7.4.tar.xz
 verify() {

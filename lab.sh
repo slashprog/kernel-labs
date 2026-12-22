@@ -57,37 +57,16 @@ if [[ $mode == day0 ]]; then
   }
   trap finish_report EXIT
   exec 2> >(tee "$report.log" >&2)
-  [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "Day 0 needs Apple Silicon" >&2; exit 1; }
-  command -v limactl >/dev/null || { echo "Install Lima first" >&2; exit 1; }
-  step=lima-start
 fi
-vm=kernellab74
-config=$vm.yaml
-if [[ -f .offline.yaml ]]; then
-  vm=kernellab74-offline
-  config=.offline.yaml
-  [[ -s .offline-revision ]] || { echo "Finish the offline installation first" >&2; exit 1; }
-fi
-instance="${LIMA_HOME:-$HOME/.lima}/$vm"
-remote() { limactl shell --workdir=/ "$vm" "$@"; }
+source ./workspace.sh
+step=workspace-start
+workspace_start
 if [[ $mode == reload ]]; then
-  cmp "$config" "$instance/lima.yaml" || exit 1
   remote bash -ec '
     [[ -S "$HOME/KernelLab/build/$1/.live/port" ]] ||
       { echo "Start ./lab.sh shell $1 first" >&2; exit 1; }
   ' lab "$profile"
 else
-  if [[ ! -d $instance ]]; then
-    [[ $vm == kernellab74 ]] || { echo "Run the release installer to recreate your offline VM" >&2; exit 1; }
-    limactl create --tty=false "./$config"
-  fi
-  cmp "$config" "$instance/lima.yaml" || exit 1
-  if [[ $(limactl list "$vm" --format '{{.Status}}') != Running ]]; then
-    limactl start --tty=false "$vm"
-  fi
-  if [[ $vm == kernellab74-offline ]]; then
-    remote bash -ec 'test "$(cat "$HOME/KernelLab/.prebuilt")" = "$1"' lab "$(cat .offline-revision)"
-  fi
   if [[ $mode == day0 ]]; then
     step=script-transfer
     COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh \
@@ -99,16 +78,19 @@ else
       if [[ -f "$HOME/KernelLab/.prebuilt" ]]; then
         exec sudo unshare --net -- sudo -Hu "$USER" python3 "$HOME/KernelLab/scripts/day0/check.py"
       fi
+      command -v python3 >/dev/null || bash "$HOME/KernelLab/scripts/provision.sh" >&2
       exec python3 "$HOME/KernelLab/scripts/day0/check.py"
     ' > "$report.json"
     exit
   fi
   COPYFILE_DISABLE=1 tar -cf - packages.lock provision.sh build.sh smoke.sh reload.py guest-reload.sh |
-    limactl shell --workdir=/ "$vm" bash -ec '
+    remote bash -ec '
       mkdir -p "$HOME/KernelLab/scripts"
       cd "$HOME/KernelLab/scripts"
       tar -xf -
-      if [[ $2 == shell && ! -f ../.prebuilt && -s ../build/$1/arch/arm64/boot/Image &&
+      image=arch/arm64/boot/Image
+      if [[ $(uname -m) == x86_64 ]]; then image=arch/x86/boot/bzImage; fi
+      if [[ $2 == shell && ! -f ../.prebuilt && -s ../build/$1/$image &&
             -s ../build/$1/samples/rust/rust_minimal.ko ]] &&
           grep -qx CONFIG_VIRTIO_CONSOLE=y "../build/$1/.config"; then
         exit 0
@@ -151,6 +133,7 @@ if [[ $mode != test ]]; then
   fi
   if [[ $mode == reload ]]; then
     remote bash -ec '
+      command -v python3 >/dev/null || bash "$HOME/KernelLab/scripts/provision.sh" >&2
       exec python3 "$HOME/KernelLab/scripts/reload.py" "$1" "$2/out" "${3:-}"
     ' lab "$profile" "$stage" "$selected"
     exit
