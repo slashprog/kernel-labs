@@ -1,9 +1,7 @@
 # KernelLab on Windows x86_64 — from clone to live Rust reload
 
-Use this checklist for the first Windows 11 x64 validation run. The
-expected results below still need confirmation on Windows hardware.
-See [Windows validation status](WINDOWS.md#validation-so-far) for tests
-already completed.
+Use this checklist on Windows 11 x64. See the
+[tested configuration and results](WINDOWS.md#validation-so-far).
 
 Use regular 64-bit PowerShell 5.1 or 7 unless a step explicitly calls for
 administrator access. **Run insmod and rmmod only at the QEMU prompt.**
@@ -85,7 +83,9 @@ dpkg prints `amd64` and both tools print their versions.
 
 If PowerShell blocks the script, follow your organization's approved
 script execution process. If package installation fails after import,
-correct the reported problem and rerun `.\lab.ps1 setup`. For an incomplete
+correct the reported problem and rerun `.\lab.ps1 setup`. If APT says
+`not valid yet`, [check both clocks](WINDOWS.md#workspace-management).
+For an incomplete
 import, see [workspace recovery](WINDOWS.md#workspace-management).
 
 ## 3. Boot minimal and test the Rust sample

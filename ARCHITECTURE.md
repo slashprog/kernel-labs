@@ -50,8 +50,8 @@ is inserted in the shared WSL kernel.
 | aarch64 | arch/arm64/boot/Image | virt | ttyAMA0 | virtio-serial-device |
 
 KVM is probed inside the workspace. TCG selects max on x86 and Cortex-A72
-on ARM. Hardware testing covers Apple Silicon with TCG and Linux x86_64
-with KVM and TCG. Both Windows targets and Linux ARM64 await hardware
+on ARM. Hardware testing covers Apple Silicon and Windows x86_64 with
+TCG and Linux x86_64 with KVM and TCG. Windows ARM64 and Linux ARM64 await hardware
 validation. See the [platform matrix](README.md#choose-your-setup-guide).
 
 On every backend, the launcher copies a host project into a temporary

@@ -9,5 +9,8 @@ fi
 if [[ -c /dev/kvm ]] && getent group kvm >/dev/null; then
   usermod -aG kvm student
 fi
-bash provision.sh --packages
+if ! bash provision.sh --packages; then
+  echo "KernelLab74 UTC: $(date -u). If APT says 'not valid yet', sync Windows time and compare UTC clocks before retrying. See WINDOWS.md." >&2
+  exit 1
+fi
 echo KernelLab74 > /etc/kernellab-workspace

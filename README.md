@@ -14,7 +14,7 @@ kernel must stay free of experimental modules.
 | [macOS Apple Silicon](macOS_ARM64_setup.md) | Lima VZ | ARM64 virt | Passed on M4 Pro with TCG |
 | [Linux x86_64](Linux_x86_setup.md) | Rootless Podman | x86_64 PC | Passed on Omarchy with KVM, minimal also passed with TCG |
 | [Linux ARM64](Linux_ARM64_setup.md) | Rootless Podman | ARM64 virt | Raspberry Pi 5 validation pending |
-| [Windows x86_64](Windows_x86_setup.md) | WSL2 | x86_64 PC | Windows validation pending |
+| [Windows x86_64](Windows_x86_setup.md) | WSL2 | x86_64 PC | [Passed on Intel Core i7-8750H with TCG](WINDOWS.md#validation-so-far) |
 | [Windows ARM64](Windows_ARM64_setup.md) | WSL2 | ARM64 virt | Snapdragon is experimental and untested |
 
 Apple Silicon supports [offline installation](#install-the-prebuilt-course-offline)

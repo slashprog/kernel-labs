@@ -2,8 +2,9 @@
 
 Assign the [platform walkthrough](README.md#choose-your-setup-guide)
 for each participant's host. Use the [test checklist](README.md#test-checklist)
-to distinguish a smoke pass from complete readiness. Only Apple Silicon
-and Linux x86_64 have completed hardware validation. Schedule a pilot
+to distinguish a smoke pass from complete readiness. Apple Silicon,
+Linux x86_64 and [Windows x86_64](WINDOWS.md#validation-so-far) have
+passed Day 0 on hardware. Schedule a pilot
 before relying on a pending platform in class.
 
 Have participants close interactive guests, run `./lab.sh day0` on
